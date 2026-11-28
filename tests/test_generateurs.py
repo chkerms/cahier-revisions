@@ -45,6 +45,10 @@ SPECS = [
     {"id": "g19", "type": "decomposer_produit", "nombre": 1},
     {"id": "g20", "type": "table", "nombre": 1, "params": {"tables": [25], "jusqua": 6}},
     {"id": "g21", "type": "table", "nombre": 1, "params": {"tables": [6, 7, 8, 9], "operation": "addition"}},
+    {"id": "g22", "type": "comparer_fractions", "nombre": 1, "params": {"comparaisons": ["meme_denominateur", "meme_numerateur", "unite", "trois", "situation"], "dessin": True}},
+    {"id": "g23", "type": "multiplication_trou", "nombre": 1, "params": {"tables": [6, 7, 8, 9]}},
+    {"id": "g24", "type": "multiplication_trou", "nombre": 1, "params": {"niveau": 2}},
+    {"id": "g25", "type": "division_reste", "nombre": 1, "params": {"jusqua": 12}},
 ]
 JS = f"""
 require({json.dumps(str(ROOT / "generateurs.js"))});
@@ -64,10 +68,93 @@ def ko(msg):
 def txt(c):
     return c if isinstance(c, str) else c["texte"]
 
+def frac_val(f):
+    return Fraction(f[0], f[1])
+
+def frac_txt(f):
+    return "1" if f == [1, 1] else "{frac:%d/%d}" % (f[0], f[1])
+
+def verifie_choix(it):
+    """Exercice à boutons : la bonne réponse est recalculée à partir des fractions affichées."""
+    t, ch, rep, fs = txt(it["consigne"]), it["choix"], it["reponse"], it["fractions"]
+    if rep not in ch or len(set(ch)) != len(ch) or not 2 <= len(ch) <= 3:
+        return ko(f"choix : {it}")
+    if any(not (1 <= f[0] <= f[1]) for f in fs):
+        return ko(f"fraction hors de l'unité : {it}")
+    if "noms" in it:  # petite histoire
+        a, b = fs
+        if a[1] != b[1] and a[0] != b[0] or frac_val(a) == frac_val(b) or a[0] == a[1] or b[0] == b[1]:
+            return ko(f"histoire : fractions non comparables au CE2 {it}")
+        if any(m in t for m in ("pizza", "chocolat", "gâteau", "bouteille")) and frac_val(a) + frac_val(b) > 1:
+            return ko(f"histoire : les parts dépassent le tout {t}")
+        if t.find(frac_txt(a)) > t.find(frac_txt(b)) or t.find(it["noms"][0]) > t.find(it["noms"][1]):
+            return ko(f"histoire : ordre d'affichage {t}")
+        gagne = it["noms"][0] if (frac_val(a) > frac_val(b)) == (it["sens"] == "grand") else it["noms"][1]
+        if rep != gagne or ("le plus" in t) != (it["sens"] == "grand"):
+            ko(f"histoire : réponse {rep} au lieu de {gagne} : {t}")
+        return
+    if len(fs) == 3:
+        vals = [frac_val(f) for f in fs]
+        if len(set(vals)) != 3 or not (len({f[0] for f in fs}) == 1 or len({f[1] for f in fs}) == 1):
+            return ko(f"trois fractions : {it}")
+        best = fs[vals.index(max(vals) if it["sens"] == "grand" else min(vals))]
+        if rep != frac_txt(best) or ch != [frac_txt(f) for f in fs] or ("grande" in t) != (it["sens"] == "grand"):
+            ko(f"trois fractions : réponse {rep} : {it}")
+        return
+    f, g = fs
+    if t != "Compare : " + frac_txt(f) + " … " + frac_txt(g):
+        return ko(f"comparaison de fractions : affichage {t} ≠ {fs}")
+    if not (f[1] == g[1] or f[0] == g[0] or [1, 1] in fs):
+        return ko(f"comparaison de fractions : ni même numérateur ni même dénominateur {fs}")
+    attendu = "<" if frac_val(f) < frac_val(g) else ">" if frac_val(f) > frac_val(g) else "="
+    if ch != ["<", "=", ">"] or rep != attendu:
+        ko(f"comparaison de fractions : {fs} → {rep} au lieu de {attendu}")
+    if not it["corrige"].startswith(frac_txt(f) + " " + attendu + " " + frac_txt(g)):
+        ko(f"correction : {it['corrige']}")
+    if "svg" in it:  # les barres coloriées correspondent aux fractions
+        rects = re.findall(r'y="(\d+)" width="[\d.]+" height="40" fill="(#[0-9a-f]+)"', it["svg"])
+        for k, fr in enumerate(fs):
+            y = str(24 + 64 * k)
+            l = [c for yy, c in rects if yy == y]
+            if len(l) != fr[1] or l.count("#2f6fed") != fr[0]:
+                ko(f"barres : {fr} dessinée {l.count('#2f6fed')}/{len(l)}")
+
 counts = {}
 for it in items:
     counts[it["genere"]] = counts.get(it["genere"], 0) + 1
     rep = it["reponse"]
+    if "choix" in it:
+        verifie_choix(it)
+        continue
+    if it["genere"] == "division_reste":
+        m = re.fullmatch(r"Complète : (\d+) = \((\?|\d+) × (\?|\d+)\) \+ (\?|\d+|reste)(\. Le reste est plus petit que (\d+)\. Combien de fois (\d+) \?)?", txt(it["consigne"]))
+        if not m:
+            ko(f"multiplication avec reste : consigne {txt(it['consigne'])}")
+        else:
+            n, x, y, r = m[1], m[2], m[3], m[4]
+            vals = {"x": x, "y": y, "r": r}
+            trou = [k for k, v in vals.items() if v == "?"]
+            if len(trou) != 1:
+                ko(f"multiplication avec reste : un seul trou attendu {txt(it['consigne'])}")
+            else:
+                vals[trou[0]] = rep
+                if r == "reste":
+                    dv = int(y)
+                    vals["r"] = str(int(n) - int(rep) * dv)
+                xi, yi, ri = int(vals["x"]), int(vals["y"]), int(vals["r"])
+                diviseur = int(y) if x == "?" else int(x) if y == "?" else int(y)
+                if xi * yi + ri != int(n) or not 0 <= ri < diviseur:
+                    ko(f"multiplication avec reste : {txt(it['consigne'])} → {rep} (reste {ri}, diviseur {diviseur})")
+    if it["genere"] == "multiplication_trou":
+        m = re.fullmatch(r"Complète : (\?|\d+) × (\?|\d+) = (\?|\d+)|Complète : (\d+) = (\?|\d+) × (\?|\d+)", txt(it["consigne"]))
+        nums = [g for g in (m.groups() if m else []) if g]
+        if not m or nums.count("?") != 1:
+            ko(f"multiplication à trou : consigne {txt(it['consigne'])}")
+        else:
+            v = [int(rep) if g == "?" else int(g) for g in nums]
+            ok = v[0] * v[1] == v[2] if m[1] else v[1] * v[2] == v[0]
+            if not ok:
+                ko(f"multiplication à trou : {txt(it['consigne'])} → {rep}")
     if not re.fullmatch(r"[0-9]{1,7}", rep):
         ko(f"réponse non saisissable au pavé : {it}")
     if "comparaison" in it:

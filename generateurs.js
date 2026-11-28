@@ -771,6 +771,129 @@ G.probleme.cas = Object.keys(CAS);
 G.probleme.division = Object.keys(CAS).filter(function (k) { return CAS[k].op === "÷" || CAS[k].div; });
 G.probleme.fractions = Object.keys(CAS).filter(function (k) { return CAS[k].frac; });
 
+/* ---- lot 9 : comparer des fractions (réponse par boutons), multiplication à trou, multiplication avec reste.
+   Un exercice à boutons porte `choix` (2 ou 3 libellés, balisage inline permis) et `reponse` = l'un d'eux. */
+ORD[11] = "onzième"; ORD[12] = "douzième";
+var SIGNES = ["<", "=", ">"];
+function signe(a, b) { return a < b ? "<" : a > b ? ">" : "="; }
+function fracTxt(f) { return f[1] === 1 && f[0] === 1 ? "1" : "{frac:" + f[0] + "/" + f[1] + "}"; }
+function fracDit(f) { return f[1] === 1 && f[0] === 1 ? "1" : fracMots(f[0], f[1]); }
+/* barres de même longueur, d parts, n coloriées (comme dans la leçon) ; 1 = barre entière */
+function svgBarres(fs) {
+  var W = 300, x0 = 20, s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 ' + (24 + 64 * fs.length) + '">'];
+  fs.forEach(function (f, j) {
+    var d = f[1], w = W / d, y = 24 + 64 * j;
+    for (var i = 0; i < d; i++) s.push('<rect x="' + (x0 + i * w).toFixed(2) + '" y="' + y + '" width="' + w.toFixed(2) + '" height="40" fill="' + (i < f[0] ? "#2f6fed" : "#ffffff") + '" stroke="#2b2b2b" stroke-width="3"/>');
+  });
+  return s.join("") + "</svg>";
+}
+function parts(d) { return d === 3 ? "tiers" : ORD[d] + "s"; }
+/* phrase de correction : la comparaison écrite, et pourquoi */
+function pourquoi(f, g) {
+  var s = signe(f[0] / f[1], g[0] / g[1]), ecrit = fracTxt(f) + " " + s + " " + fracTxt(g);
+  if (f[1] === 1 || g[1] === 1) {
+    var x = f[1] === 1 ? g : f;
+    return ecrit + (x[0] === x[1] ? " : " + fracTxt(x) + ", c'est l'unité entière." : " : " + x[0] + " parts sur " + x[1] + ", c'est moins que l'unité.");
+  }
+  if (f[1] === g[1]) return ecrit + " car " + f[0] + " " + s + " " + g[0] + ".";
+  var gp = f[1] < g[1] ? f[1] : g[1], pp = f[1] < g[1] ? g[1] : f[1];
+  return ecrit + " : les " + parts(gp) + " sont plus grands que les " + parts(pp) + ".";
+}
+var CONTEXTES_FRAC = [
+  /* [tout, verbe, question « le plus », question « le moins », partagé] ; partagé : les deux parts viennent du même tout, leur somme ne dépasse pas 1 */
+  ["de la pizza", "a mangé", "Qui a mangé le plus de pizza ?", "Qui a mangé le moins de pizza ?", true],
+  ["de la tablette de chocolat", "a mangé", "Qui a mangé le plus de chocolat ?", "Qui a mangé le moins de chocolat ?", true],
+  ["du gâteau", "a mangé", "Qui a mangé le plus de gâteau ?", "Qui a mangé le moins de gâteau ?", true],
+  ["de la bouteille de jus", "a bu", "Qui a bu le plus de jus ?", "Qui a bu le moins de jus ?", true],
+  ["du tour de la piscine", "a nagé", "Qui a nagé le plus loin ?", "Qui a nagé le moins loin ?", false],
+  ["du chemin jusqu'au parc", "a fait", "Qui a fait le plus de chemin ?", "Qui a fait le moins de chemin ?", false]
+];
+/* deux fractions différentes : même dénominateur, ou même numérateur (dénominateurs 2 à 10) */
+function deuxFractions(cas) {
+  if (cas === "meme_numerateur") {
+    var n = rnd(1, 4), d1 = rnd(Math.max(2, n), 10), d2;
+    do { d2 = rnd(Math.max(2, n), 10); } while (d2 === d1);
+    return [[n, d1], [n, d2]];
+  }
+  var d = rnd(3, 12), a = rnd(1, d), b;
+  do { b = rnd(1, d); } while (b === a);
+  return [[a, d], [b, d]];
+}
+G.comparer_fractions = function (p) {
+  var lcas = p.comparaisons || ["meme_denominateur", "meme_numerateur", "unite"], cas = pick(lcas), f, g;
+  if (cas === "situation") {
+    var noms = deuxPrenoms(), ctx = pick(CONTEXTES_FRAC), fr, k = 0;
+    do { fr = deuxFractions(pick(["meme_denominateur", "meme_numerateur"])); } /* pas de tout entier ; tout partagé : pas plus que le tout */
+    while ((fr[0][0] >= fr[0][1] || fr[1][0] >= fr[1][1] || (ctx[4] && fr[0][0] / fr[0][1] + fr[1][0] / fr[1][1] > 1)) && ++k < 200);
+    var plus = Math.random() < 0.65, v0 = fr[0][0] / fr[0][1], v1 = fr[1][0] / fr[1][1];
+    var gagnant = (plus ? v0 > v1 : v0 < v1) ? noms[0][0] : noms[1][0];
+    var t = noms[0][0] + " " + ctx[1] + " " + fracTxt(fr[0]) + " " + ctx[0] + ". " + noms[1][0] + " " + ctx[1] + " " + fracTxt(fr[1]) + " " + ctx[0] + ". " + (plus ? ctx[2] : ctx[3]);
+    var o = noms[0][0] + " " + ctx[1] + " " + fracDit(fr[0]) + " " + ctx[0] + ". " + noms[1][0] + " " + ctx[1] + " " + fracDit(fr[1]) + " " + ctx[0] + ". " + (plus ? ctx[2] : ctx[3]);
+    return { consigne: { texte: elisions(t), oral: elisions(o) }, choix: [noms[0][0], noms[1][0]], reponse: gagnant,
+             fractions: [fr[0], fr[1]], sens: plus ? "grand" : "petit", noms: [noms[0][0], noms[1][0]],
+             corrige: pourquoi(fr[0], fr[1]) + " " + (plus ? ctx[2] : ctx[3]).replace(/^Qui/, gagnant).replace(/ \?$/, ".") };
+  }
+  if (cas === "trois") {
+    var meme = pick(["meme_denominateur", "meme_numerateur"]), l = [], cles = {};
+    while (l.length < 3) {
+      var x = deuxFractions(meme)[0];
+      if (l.length && (meme === "meme_denominateur" ? x[1] !== l[0][1] : x[0] !== l[0][0])) {
+        x = meme === "meme_denominateur" ? [rnd(1, l[0][1]), l[0][1]] : [l[0][0], rnd(Math.max(2, l[0][0]), 10)];
+      }
+      if (cles[x.join("/")]) continue;
+      cles[x.join("/")] = true; l.push(x);
+    }
+    var gr = Math.random() < 0.5, best = l.slice().sort(function (u, v) { return (u[0] / u[1] - v[0] / v[1]) * (gr ? -1 : 1); })[0];
+    return { consigne: { texte: "Quelle fraction est la plus " + (gr ? "grande" : "petite") + " ?",
+                         oral: "Quelle fraction est la plus " + (gr ? "grande" : "petite") + " : " + l.map(fracDit).join(", ") + " ?" },
+             choix: l.map(fracTxt), reponse: fracTxt(best), fractions: l, sens: gr ? "grand" : "petit",
+             corrige: l.slice().sort(function (u, v) { return u[0] / u[1] - v[0] / v[1]; }).map(fracTxt).join(" < ") };
+  }
+  if (cas === "unite") {
+    var d = rnd(2, 10); f = [rnd(1, d), d]; g = [1, 1];
+    if (f[0] < d && Math.random() < 0.3) f = [d, d]; /* l'égalité revient souvent : c'est le piège */
+  } else {
+    var fr2 = deuxFractions(cas); f = fr2[0]; g = fr2[1];
+  }
+  if (Math.random() < 0.5) { var tmp = f; f = g; g = tmp; }
+  var s = signe(f[0] / f[1], g[0] / g[1]);
+  return { consigne: { texte: "Compare : " + fracTxt(f) + " … " + fracTxt(g), oral: "Compare " + fracDit(f) + " et " + fracDit(g) + ". Choisis le bon signe." },
+           choix: SIGNES.slice(), reponse: s, fractions: [f, g], corrige: pourquoi(f, g), svg: p.dessin ? svgBarres([f, g]) : undefined,
+           alt: p.dessin ? "Deux barres de même longueur, partagées et coloriées." : undefined };
+};
+
+/* 8 × ? = 56, ? × 9 = 81, 54 = ? × 18… : le facteur qui manque */
+G.multiplication_trou = function (p) {
+  var a, k;
+  if ((p.niveau || 1) === 2) { a = pick([11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 25, 30, 40, 50]); k = rnd(2, a >= 25 ? 4 : 5); }
+  else { a = pick(p.tables || [2, 3, 4, 5, 6, 7, 8, 9]); k = rnd(2, 10); }
+  var n = a * k, forme = rnd(0, 3), t, o;
+  if (forme === 0) { t = a + " × ? = " + n; o = a + " fois combien égale " + n + " ?"; }
+  else if (forme === 1) { t = "? × " + a + " = " + n; o = "combien fois " + a + " égale " + n + " ?"; }
+  else if (forme === 2) { t = n + " = ? × " + a; o = n + " égale combien fois " + a + " ?"; }
+  else { t = n + " = " + a + " × ?"; o = n + " égale " + a + " fois combien ?"; }
+  return { consigne: { texte: "Complète : " + t, oral: "Complète : " + o }, expression: n + " ÷ " + a, reponse: String(k) };
+};
+
+/* 71 = (? × 9) + 8, 38 = (? × 6) + reste, 38 = (6 × 6) + ? : vers la division (le reste est plus petit que le nombre) */
+G.division_reste = function (p) {
+  var dv = pick(p.tables || [2, 3, 4, 5, 6, 7, 8, 9]), q = rnd(2, p.jusqua || 10), r = rnd(1, dv - 1), n = dv * q + r;
+  var cas = !p.cas || p.cas === "mixte" ? pick(["reste_donne", "reste_donne", "quotient", "reste"]) : p.cas;
+  if (cas === "reste") {
+    return { consigne: { texte: "Complète : " + n + " = (" + q + " × " + dv + ") + ?", oral: "Complète : " + n + " égale " + q + " fois " + dv + ", plus combien ?" },
+             expression: n + " − " + q + " × " + dv, reponse: String(r) };
+  }
+  if (cas === "quotient") {
+    return { consigne: { texte: "Complète : " + n + " = (? × " + dv + ") + reste. Le reste est plus petit que " + dv + ". Combien de fois " + dv + " ?",
+                         oral: "Complète : " + n + " égale combien fois " + dv + ", plus un reste. Le reste est plus petit que " + dv + ". Combien de fois " + dv + " ?" },
+             expression: "(" + n + " − " + r + ") ÷ " + dv, reponse: String(q) };
+  }
+  var avant = Math.random() < 0.5;
+  return { consigne: { texte: "Complète : " + n + " = (" + (avant ? "? × " + dv : dv + " × ?") + ") + " + r,
+                       oral: "Complète : " + n + " égale " + (avant ? "combien fois " + dv : dv + " fois combien") + ", plus " + r + " ?" },
+           expression: "(" + n + " − " + r + ") ÷ " + dv, reponse: String(q) };
+};
+
 /* specs : lesson.generateurs ; renvoie des exercices au format des calculs */
 function creer(specs) {
   var out = [];

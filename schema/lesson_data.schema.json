@@ -351,7 +351,10 @@
               "perimetre",
               "double_moitie",
               "decomposer_produit",
-              "probleme"
+              "probleme",
+              "comparer_fractions",
+              "multiplication_trou",
+              "division_reste"
             ]
           },
           "nombre": {
@@ -413,14 +416,18 @@
               "jusqua": {
                 "type": "integer",
                 "minimum": 2,
-                "maximum": 10
+                "maximum": 12
               },
               "cas": {
                 "enum": [
                   "horloge",
                   "grande_aiguille",
                   "apres_midi",
-                  "moins"
+                  "moins",
+                  "reste_donne",
+                  "quotient",
+                  "reste",
+                  "mixte"
                 ]
               },
               "chiffres_multiplicateur": {
@@ -517,6 +524,25 @@
               },
               "fractions": {
                 "description": "probleme : autorise la fraction qui reste (1 − 3/5) quand aucun cas n'est imposé",
+                "type": "boolean"
+              },
+              "comparaisons": {
+                "description": "comparer_fractions : cas tirés (même dénominateur, même numérateur, comparer à 1, la plus grande ou la plus petite de trois, petite histoire « qui en a le plus ? »). Réponse par boutons.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "meme_denominateur",
+                    "meme_numerateur",
+                    "unite",
+                    "trois",
+                    "situation"
+                  ]
+                }
+              },
+              "dessin": {
+                "description": "comparer_fractions : affiche les deux fractions en barres coloriées",
                 "type": "boolean"
               }
             }

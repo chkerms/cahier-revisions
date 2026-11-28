@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.14.0";
+var VERSION = "1.15.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -1283,6 +1283,41 @@ function stepCalculs(main) {
     }
     gauche.appendChild(h("div", { class: "counter", text: "Calcul " + (ci + 1) + " sur " + CAL.length }));
     gauche.appendChild(h("div", { class: "card has-say" }, h("div", { class: "q" }, rich(txt(c.consigne))), itemImg(c), csay));
+    if (c.choix) { calculChoix(); if (TTS.auto) TTS.speak(segOf(c.consigne), csay); return; }
+    /* réponse par boutons (signe <, =, >, une fraction, un prénom) : choix - 1 essais, puis la correction */
+    function calculChoix() {
+      var fbc = h("div", { "aria-live": "polite" }), maxT = Math.max(1, c.choix.length - 1);
+      var suite = function () { setNext(ci < CAL.length - 1 ? "Calcul suivant ➜" : "Voir mon résultat ➜", function () { ci++; setNext(null); show(); }); };
+      var corr = function () { return c.corrige ? h("p", { class: "corrige" }, rich(c.corrige)) : null; };
+      var rang = h("div", { class: "ops choix choix" + c.choix.length });
+      c.choix.forEach(function (x) {
+        rang.appendChild(h("button", { class: "opkey" + (/^[<=>]$/.test(x) ? "" : " mot"), type: "button", "data-choix": x,
+          "aria-label": x === "<" ? "plus petit que" : x === ">" ? "plus grand que" : x === "=" ? "égal à" : plain(x),
+          onclick: function (ev) {
+            if (done) return;
+            var b = ev.currentTarget; tries++; saisies.push(x); fbc.innerHTML = "";
+            if (x === c.reponse) {
+              done = true; b.classList.add("right"); note(true, true);
+              if (tries === 1) { first++; addStar(); }
+              fbc.appendChild(h("div", { class: "feedback good" }, tries === 1 ? "Bravo ! ⭐ " : "Bravo, tu as trouvé ! 👏 ", corr()));
+              suite(); return;
+            }
+            b.classList.add("tried"); b.disabled = true;
+            if (tries < maxT) {
+              note(false, false);
+              var hb = BLOCS[c.ref[0]];
+              fbc.appendChild(h("div", { class: "feedback again", text: "Pas encore… Regarde ta leçon et essaie encore ! 💪" }));
+              if (hb) fbc.appendChild(h("div", { class: "hintbox" }, h("div", { class: "label", text: "💡 Indice" }), renderBloc(hb)));
+              return;
+            }
+            done = true; note(false, true);
+            rang.querySelector('[data-choix="' + c.reponse + '"]').classList.add("right");
+            fbc.appendChild(h("div", { class: "feedback again" }, "La bonne réponse était ", rich(c.reponse), ". ", corr(), " On le retravaillera ensemble ! 🌱"));
+            suite();
+          } }, rich(x)));
+      });
+      droite.appendChild(rang); gauche.appendChild(fbc);
+    }
     var disp = h("div", { class: "saisie", id: "saisie", "aria-live": "polite", text: "?" });
     var fb = h("div", { "aria-live": "polite" });
     function upd() { disp.textContent = val || "?"; disp.classList.toggle("vide", !val); }
@@ -1805,22 +1840,32 @@ function defiJeu(main, l, rec) {
     upd();
   }
   function norm(x) { var n = parseFloat(String(x).replace(",", ".")); return isNaN(n) ? null : Math.round(n * 1000); }
+  var choixZone = h("div", { class: "ops choix", id: "defi-choix" });
   function montre() {
     var c = CAL[i];
     compteur.textContent = (i + 1) + " / " + CAL.length;
     question.innerHTML = ""; add(question, h("div", { class: "q" }, rich(txt(c.consigne)))); add(question, itemImg(c));
     val = ""; upd(); disp.classList.remove("juste", "faux"); fb.textContent = "";
+    /* réponse par boutons : un appui valide */
+    choixZone.innerHTML = ""; choixZone.className = "ops choix" + (c.choix ? " choix" + c.choix.length : "");
+    pad.style.display = disp.style.display = c.choix ? "none" : ""; choixZone.style.display = c.choix ? "" : "none";
+    (c.choix || []).forEach(function (x) {
+      choixZone.appendChild(h("button", { class: "opkey" + (/^[<=>]$/.test(x) ? "" : " mot"), type: "button", "data-choix": x, onclick: function (ev) {
+        if (bloque) return;
+        val = x; ev.currentTarget.classList.add(x === c.reponse ? "right" : "tried"); valider();
+      } }, rich(x)));
+    });
     t0 = performance.now(); bloque = false;
   }
   function valider() {
     if (bloque || !val) return;
     bloque = true;
-    var c = CAL[i], tq = performance.now() - t0, ok = norm(val) === norm(c.reponse);
+    var c = CAL[i], tq = performance.now() - t0, ok = c.choix ? val === c.reponse : norm(val) === norm(c.reponse);
     cumul += tq;
     journal.ev({ k: "calcul", defi: true, id: c.id, gen: c.genere || null, consigne: plain(txt(c.consigne)), attendu: String(c.reponse),
       saisies: [val], reussi: ok, fini: true, temps: Math.round(tq) });
     if (ok) { disp.classList.add("juste"); fb.textContent = "✓"; }
-    else { err++; pen += DEFI_PENALITE; disp.classList.add("faux"); fb.textContent = "C'était " + c.reponse + "  (+5 s)"; }
+    else { err++; pen += DEFI_PENALITE; disp.classList.add("faux"); fb.textContent = "C'était " + plain(c.reponse) + "  (+5 s)"; }
     chrono.textContent = fmtTemps(cumul + pen);
     defiPlus(function () { i++; if (i < CAL.length) montre(); else fin(); }, ok ? 250 : 1300);
   }
@@ -1845,10 +1890,11 @@ function defiJeu(main, l, rec) {
     return h("button", { class: "padkey" + (k === "⌫" ? " del" : ""), type: "button", "data-k": k, "aria-label": k === "⌫" ? "Effacer" : k, text: k, onclick: function () { key(k); } });
   }).concat([h("button", { class: "padkey entree", type: "button", id: "btn-entree", "aria-label": "Entrée", text: "↵ Entrée", onclick: valider })]));
   main.appendChild(h("div", { class: "defi-haut" }, chrono, compteur));
-  main.appendChild(question); main.appendChild(disp); main.appendChild(fb); main.appendChild(pad);
+  main.appendChild(question); main.appendChild(disp); main.appendChild(fb); main.appendChild(choixZone); main.appendChild(pad);
   /* clavier physique ou pavé numérique branché sur la tablette */
   DEFI.touche = function (ev) {
     var k = ev.key;
+    if (CAL[i] && CAL[i].choix) return;
     if (/^[0-9]$/.test(k)) key(k);
     else if (k === "," || k === ".") key(",");
     else if (k === "Backspace") key("⌫");

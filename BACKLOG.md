@@ -314,6 +314,21 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 
 ---
 
+## Lot 9 : comparer des fractions par boutons, multiplication à trou, reste [DEMANDÉ 28/11/2026] · LIVRÉ en 1.15.0 (28/11/2026)
+
+> Livré et testé : `tests/test_generateurs.py` (400 tirages par générateur, réponses recalculées depuis l'affichage ; 4 mutations volontaires détectées), `tests/test_choix.py` (Chrome headless au format tablette : étape Calculs et défi chrono), tests existants verts.
+> À vérifier sur la tablette : taille des boutons, lecture à voix haute des fractions.
+
+**Besoin.** Le parent a fourni des fiches d'exercices de la classe : comparer des fractions (même dénominateur, même numérateur, avec 1), ranger, « qui en a mangé le plus ? » avec justification, et « vers la division » (multiplication à trou, avec un reste). Le pavé numérique ne permet pas de répondre « < » ou un prénom.
+
+**Solution.**
+- Réponse par boutons dans l'étape Calculs : un exercice porte `choix` (2 ou 3 libellés, balisage inline permis) et `reponse`. 3 choix : 2 essais avec l'indice ; 2 choix : 1 essai. Après la réponse, `corrige` affiche la comparaison écrite et la raison (« {frac:3/8} < {frac:5/8} car 3 < 5 »). Journal : la saisie est le libellé choisi.
+- Défi chrono : boutons à la place du pavé, un appui valide ; clavier ignoré sur ces questions.
+- Générateurs `comparer_fractions`, `multiplication_trou`, `division_reste` (voir CLAUDE.md). Dans une histoire, deux parts d'un même tout (pizza, chocolat, gâteau, jus) ne dépassent jamais le tout ; pas de fraction plus grande que 1.
+- Arbitrage de Claude (cohérent avec « vers la division ») : le reste est toujours plus petit que le nombre de la table.
+
+---
+
 ## Idées non arbitrées [PROPOSÉ]
 
 À ne pas coder sans accord du parent.

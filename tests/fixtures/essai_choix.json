@@ -1,0 +1,150 @@
+{
+ "schema_version": "2.0",
+ "meta": {
+  "id": "essai-choix",
+  "titre": "Essai : réponses par boutons",
+  "date": "2026-11-28",
+  "methode": "aucune",
+  "matiere": "mathematiques",
+  "domaine": "fractions",
+  "theme": "fractions",
+  "type_lecon": "notion",
+  "niveau": "CE2",
+  "sources": [
+   {
+    "id": "p1",
+    "description": "Leçon d'essai pour tests/test_choix.py"
+   }
+  ],
+  "complete": true,
+  "statut": "pret"
+ },
+ "styles": {},
+ "lecon": {
+  "blocs": [
+   {
+    "id": "b1",
+    "type": "regle",
+    "texte": "Même dénominateur : je compare les numérateurs."
+   },
+   {
+    "id": "b2",
+    "type": "regle",
+    "texte": "Pour trouver le nombre qui manque, j'utilise les tables."
+   }
+  ]
+ },
+ "cartes": [
+  {
+   "id": "k1",
+   "recto": "Même dénominateur ?",
+   "verso": "Je compare les numérateurs.",
+   "ref": [
+    "b1"
+   ]
+  },
+  {
+   "id": "k2",
+   "recto": "Le nombre qui manque ?",
+   "verso": "J'utilise les tables.",
+   "ref": [
+    "b2"
+   ]
+  },
+  {
+   "id": "k3",
+   "recto": "{frac:3/3}, c'est…",
+   "verso": "1",
+   "ref": [
+    "b1"
+   ]
+  },
+  {
+   "id": "k4",
+   "recto": "Plus grand : {frac:2/5} ou {frac:4/5} ?",
+   "verso": "{frac:4/5}",
+   "ref": [
+    "b1"
+   ]
+  },
+  {
+   "id": "k5",
+   "recto": "6 × 7 ?",
+   "verso": "42",
+   "ref": [
+    "b2"
+   ]
+  }
+ ],
+ "generateurs": [
+  {
+   "id": "g1",
+   "type": "comparer_fractions",
+   "nombre": 3,
+   "ref": [
+    "b1"
+   ],
+   "params": {
+    "comparaisons": [
+     "meme_denominateur",
+     "meme_numerateur",
+     "unite"
+    ],
+    "dessin": true
+   }
+  },
+  {
+   "id": "g2",
+   "type": "comparer_fractions",
+   "nombre": 2,
+   "ref": [
+    "b1"
+   ],
+   "params": {
+    "comparaisons": [
+     "trois"
+    ]
+   }
+  },
+  {
+   "id": "g3",
+   "type": "comparer_fractions",
+   "nombre": 2,
+   "ref": [
+    "b1"
+   ],
+   "params": {
+    "comparaisons": [
+     "situation"
+    ]
+   }
+  },
+  {
+   "id": "g4",
+   "type": "multiplication_trou",
+   "nombre": 1,
+   "ref": [
+    "b2"
+   ],
+   "params": {
+    "niveau": 2
+   }
+  },
+  {
+   "id": "g5",
+   "type": "division_reste",
+   "nombre": 2,
+   "ref": [
+    "b2"
+   ],
+   "params": {
+    "jusqua": 12
+   }
+  }
+ ],
+ "parcours": [
+  "lecon",
+  "cartes",
+  "calculs"
+ ]
+}
