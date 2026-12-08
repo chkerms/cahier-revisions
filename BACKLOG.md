@@ -329,6 +329,19 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 
 ---
 
+## Lot 10 : rubrique « Questionner le temps » [DEMANDÉ 08/12/2026] · LIVRÉ en 1.16.0 (08/12/2026)
+
+**Besoin.** Le parent a fourni la fiche d'histoire de la classe (Préhistoire, première escale : le Paléolithique). D'autres escales suivront. Aucun thème de l'accueil ne couvre l'histoire.
+
+**Solution.**
+- Thème `histoire` (🏺 Les périodes de l'histoire), nouvelle rubrique « Questionner le temps » (matière `questionner_le_monde`, `methode` : `aucune`). Liste commune : `app.js`, `outils/validate.py`, schéma.
+- Zone parent, carte « Programme » : un titre par rubrique (Questionner l'espace, la matière, le temps), et non plus seulement celui de la première.
+- Une leçon par escale, numérotée dans le titre (« Escale 1 : … ») pour l'ordre de l'accueil. Parcours `lecon, cartes, quiz, oral`, bloc `frise`, dessins originaux légendés.
+
+**À vérifier sur la tablette.** Émoji 🏺 (Emoji 1.0) et lecture à voix haute de « pariétal », « sagaie ».
+
+---
+
 ## Idées non arbitrées [PROPOSÉ]
 
 À ne pas coder sans accord du parent.

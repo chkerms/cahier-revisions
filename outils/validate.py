@@ -28,7 +28,7 @@ DUREE_MAX = 10 * 60
 THEMES = {"francais": ["grammaire", "conjugaison", "dictee", "vocabulaire", "poesie"],
           "mathematiques": ["nombres", "fractions", "operations", "calcul_mental", "mesures", "heure", "geometrie",
                             "monnaie", "problemes", "donnees"],
-          "questionner_le_monde": ["astres", "monde", "lieux", "milieux", "eau"]}
+          "questionner_le_monde": ["astres", "monde", "lieux", "milieux", "eau", "histoire"]}
 CARTES_JS = Path(__file__).resolve().parent.parent / "cartes.js"
 GEO_PAR_QUESTION = 10  # secondes par lieu à toucher ou à nommer (hypothèse à recaler)
 

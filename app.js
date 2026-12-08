@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.15.0";
+var VERSION = "1.16.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -1952,7 +1952,8 @@ var THEMES = [
   ["monde", "questionner_le_monde", "🌍", "Continents et océans", "Questionner l'espace"],
   ["lieux", "questionner_le_monde", "📍", "Villes et lieux", "Questionner l'espace"],
   ["milieux", "questionner_le_monde", "🏞️", "Paysages et modes de vie", "Questionner l'espace"],
-  ["eau", "questionner_le_monde", "💧", "L'eau", "Questionner la matière"]
+  ["eau", "questionner_le_monde", "💧", "L'eau", "Questionner la matière"],
+  ["histoire", "questionner_le_monde", "🏺", "Les périodes de l'histoire", "Questionner le temps"]
 ].map(function (x) { return { key: x[0], matiere: x[1], icon: x[2], label: x[3], rubrique: x[4] || null }; });
 var THEME = {}; THEMES.forEach(function (x) { THEME[x.key] = x; });
 var ORDRE_MATIERES = ["francais", "mathematiques", "questionner_le_monde", "langue_vivante", "emc", "arts", "autre"];
@@ -2313,9 +2314,10 @@ function cartePrograme() {
   LESSONS.forEach(function (l) { var k = themeOf(l); (groupes[k] = groupes[k] || []).push(l); });
   var lignes = [];
   ["francais", "mathematiques", "questionner_le_monde"].forEach(function (mat) {
-    var th = THEMES.filter(function (x) { return x.matiere === mat; });
-    lignes.push(h("div", { class: "label", text: (th[0] && th[0].rubrique) || MATIERES[mat].label }));
+    var rub = null;
     THEMES.filter(function (x) { return x.matiere === mat; }).forEach(function (x) {
+      var r = x.rubrique || MATIERES[mat].label;
+      if (r !== rub) { rub = r; lignes.push(h("div", { class: "label", text: r })); }
       var ls = (groupes[x.key] || []).slice().sort(ordreMethode);
       lignes.push(ls.length
         ? h("details", { class: "prog", "data-theme": x.key }, h("summary", { text: x.icon + " " + x.label + " : " + ls.length + " leçon" + (ls.length > 1 ? "s" : "") }),

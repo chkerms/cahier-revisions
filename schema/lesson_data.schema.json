@@ -891,9 +891,10 @@
             "monde",
             "lieux",
             "milieux",
-            "eau"
+            "eau",
+            "histoire"
           ],
-          "description": "Thème de l'accueil (liste fermée, alignée sur le programme de CE2). Français : grammaire, conjugaison, dictee, vocabulaire, poesie. Maths : nombres, fractions, operations, calcul_mental, mesures, heure, geometrie, monnaie, problemes, donnees. Questionner le monde (rubrique « Questionner l'espace ») : astres (la Terre et les astres), monde (continents et océans), lieux (villes et lieux, se repérer sur une carte), milieux (paysages et modes de vie : ville, campagne, montagne, littoral) ; rubrique « Questionner la matière » : eau (états de l'eau, cycle de l'eau). Absent pour les autres matières."
+          "description": "Thème de l'accueil (liste fermée, alignée sur le programme de CE2). Français : grammaire, conjugaison, dictee, vocabulaire, poesie. Maths : nombres, fractions, operations, calcul_mental, mesures, heure, geometrie, monnaie, problemes, donnees. Questionner le monde (rubrique « Questionner l'espace ») : astres (la Terre et les astres), monde (continents et océans), lieux (villes et lieux, se repérer sur une carte), milieux (paysages et modes de vie : ville, campagne, montagne, littoral) ; rubrique « Questionner la matière » : eau (états de l'eau, cycle de l'eau) ; rubrique « Questionner le temps » : histoire (les grandes périodes, de la Préhistoire à nos jours). Absent pour les autres matières."
         },
         "type_lecon": {
           "enum": [
