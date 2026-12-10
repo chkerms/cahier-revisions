@@ -159,6 +159,27 @@ th{background:#F6F1E6}
 @media (max-width:560px){.step .lbl{display:none}.step{font-size:1.3rem;padding:.3rem .4rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+/* ---- mascotte : le phoque (aucune interaction au toucher) ---- */
+.phoque{display:inline-block;line-height:0;pointer-events:none;vertical-align:middle}
+.phoque svg{display:block;width:100%;height:auto;overflow:visible}
+.feedback.avec-phoque{display:flow-root}
+.feedback .phoque{float:left;width:calc(80px * var(--zoom));margin:-.55rem .8rem -.45rem -.35rem}
+.phoque-accueil{width:calc(84px * var(--zoom));flex:0 0 auto}
+.phoque-fin{display:block;width:calc(150px * var(--zoom));margin:0 auto -.3rem}
+.phoque-dodo{position:fixed;right:.8rem;bottom:calc(var(--tap) + 2rem);width:calc(110px * var(--zoom));z-index:20;animation:phArrive .6s ease}
+.phoque.joie,.phoque.fete{animation:phSaut .75s ease 2}
+.phoque.fete{animation-iteration-count:3}
+.phoque.oups{animation:phPenche 1s ease}
+.phoque .nag-d{transform-box:fill-box;transform-origin:15% 85%;animation:phCoucou .9s ease-in-out 3}
+.phoque.dodo svg{transform-origin:50% 100%;animation:phSouffle 3s ease-in-out infinite}
+.phoque.dodo .zz{animation:phZz 2.4s ease-in-out infinite}
+.phoque.dodo .z2{animation-delay:1.2s}
+@keyframes phSaut{0%,100%{transform:translateY(0)}35%{transform:translateY(-12px) rotate(-5deg)}65%{transform:translateY(-12px) rotate(5deg)}}
+@keyframes phPenche{0%,100%{transform:rotate(0)}30%{transform:rotate(-9deg)}60%{transform:rotate(6deg)}}
+@keyframes phCoucou{0%,100%{transform:rotate(0)}50%{transform:rotate(-28deg)}}
+@keyframes phSouffle{50%{transform:scaleY(1.03)}}
+@keyframes phZz{0%{opacity:0;transform:translate(0,6px)}50%{opacity:1}100%{opacity:0;transform:translate(6px,-8px)}}
+@keyframes phArrive{from{opacity:0;transform:translateY(20px)}}
 /* ---- application : accueil, connexion, zone parent, calculs ---- */
 .top.home h1{font-size:1.5rem}
 .lecons{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:.8rem}

@@ -342,6 +342,24 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 
 ---
 
+## Lot 11 : mascotte, le phoque [DEMANDÉ 10/12/2026] · LIVRÉ en 1.17.0 (10/12/2026)
+
+> Livré et testé en Chrome headless au format tablette : toutes les suites de tests vertes, plus une vérification dédiée (phoque présent dans les messages, endormi après 90 s, réveillé par un appui ailleurs, aucune erreur JavaScript, aucun débordement).
+> Reste à vérifier sur la tablette : fluidité des animations sur la SM-T800.
+
+**Besoin.** Rendre l'appli plus amusante pour l'enfant, avec une mascotte inspirée de son doudou (un phoque blanc). **[ARBITRÉ 10/12/2026]** Aucune interaction au toucher avec la mascotte.
+
+**Solution.**
+- Dessin SVG original dans `app.js` (`phoqueSVG`), six états : normal, joie, oups, dodo, coucou, fête.
+- Réussite (`feedback good`) : le phoque saute dans le message. Erreur (`feedback again`) : il penche la tête, l'air étonné, jamais triste. Branché par un `MutationObserver` : aucun site d'exercice à modifier. Les simples consignes portent la classe `neutre` et n'ont pas de phoque.
+- Accueil : il fait coucou à côté du titre. Fin de leçon : grand phoque qui fête, au-dessus de la coupe.
+- Inactivité : après 90 s sans appui sur un écran de leçon, il s'endort dans un coin (hors défi chrono, écran de fin, voix en cours de lecture) ; il disparaît au premier appui n'importe où.
+- `pointer-events:none` partout : il ne capte jamais un appui. Animations coupées si l'appareil demande moins de mouvement.
+
+**Pistes [PROPOSÉ].** Réglage parent pour masquer le phoque ; confettis en fin de leçon ; défi « bats le chrono de Papa » ; blague de fin de séance.
+
+---
+
 ## Idées non arbitrées [PROPOSÉ]
 
 À ne pas coder sans accord du parent.

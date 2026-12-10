@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.16.0";
+var VERSION = "1.17.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -452,6 +452,82 @@ function itemImg(it) {
 }
 
 /* ------------------------------------------------------------ état global */
+/* ------------------------------------------------------------ mascotte : le phoque
+   Dessin original (phoque blanc en peluche). Il réagit aux réussites, aux erreurs et à l'inactivité.
+   Aucune interaction au toucher : pointer-events:none, il ne capte jamais un appui. */
+var PH_C = { poil: "#FFFFFF", trait: "#B3AB9E", oeil: "#2B2622", bouche: "#6B625A" };
+function phoqueSVG(etat) {
+  var corps = 'fill="' + PH_C.poil + '" stroke="' + PH_C.trait + '" stroke-width="2.5"';
+  var gai = etat === "joie" || etat === "fete" || etat === "coucou";
+  var leve = etat === "fete" || etat === "coucou";
+  var yeux = {
+    joie: '<path d="M41 44 Q47 35 53 44 M67 44 Q73 35 79 44" stroke="' + PH_C.oeil + '" stroke-width="3.4" fill="none" stroke-linecap="round"/>',
+    dodo: '<path d="M41 42 Q47 47 53 42 M67 42 Q73 47 79 42" stroke="' + PH_C.oeil + '" stroke-width="3" fill="none" stroke-linecap="round"/>',
+    oups: '<circle cx="47" cy="40" r="6.8" fill="' + PH_C.oeil + '"/><circle cx="73" cy="40" r="6.8" fill="' + PH_C.oeil + '"/>' +
+      '<circle cx="49.4" cy="37.6" r="2.2" fill="#fff"/><circle cx="75.4" cy="37.6" r="2.2" fill="#fff"/>' +
+      '<path d="M40 30 Q46 27 51 29 M69 29 Q74 27 80 30" stroke="' + PH_C.trait + '" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+    normal: '<circle cx="47" cy="41" r="6.4" fill="' + PH_C.oeil + '"/><circle cx="73" cy="41" r="6.4" fill="' + PH_C.oeil + '"/>' +
+      '<circle cx="49.3" cy="38.8" r="2.1" fill="#fff"/><circle cx="75.3" cy="38.8" r="2.1" fill="#fff"/>'
+  };
+  var bouche = gai ? '<path d="M54 59 Q60 68 66 59 Z" fill="#8A4B4B" stroke="' + PH_C.bouche + '" stroke-width="1.4" stroke-linejoin="round"/>'
+    : etat === "oups" ? '<ellipse cx="60" cy="61" rx="2.6" ry="3.2" fill="' + PH_C.bouche + '"/>'
+    : etat === "dodo" ? '<path d="M57 60 Q60 61.5 63 60" stroke="' + PH_C.bouche + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>'
+    : '<path d="M55 59.5 Q57.5 62 60 59 Q62.5 62 65 59.5" stroke="' + PH_C.bouche + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>';
+  return '<svg viewBox="0 0 120 106" aria-hidden="true" focusable="false">' +
+    '<ellipse cx="60" cy="80" rx="47" ry="22" ' + corps + '/>' +
+    '<ellipse cx="24" cy="94" rx="17" ry="9" transform="rotate(-18 24 94)" ' + corps + '/>' +
+    (leve ? '<g class="nag-d"><ellipse cx="100" cy="60" rx="16" ry="8.5" transform="rotate(-55 100 60)" ' + corps + '/></g>'
+      : '<ellipse cx="96" cy="94" rx="17" ry="9" transform="rotate(18 96 94)" ' + corps + '/>') +
+    '<circle cx="60" cy="45" r="31" ' + corps + '/>' +
+    '<path d="M40 25 q5 -7 10 -1 q5 -7 10 -1 q5 -7 10 -1 q5 -7 10 0" fill="none" stroke="#DCD6CB" stroke-width="2" stroke-linecap="round"/>' +
+    '<ellipse cx="60" cy="56" rx="14" ry="10.5" fill="#fff" stroke="#E3DED5" stroke-width="1.5"/>' +
+    (gai ? '<ellipse cx="38" cy="54" rx="5" ry="3" fill="#F6A9A9" opacity=".5"/><ellipse cx="82" cy="54" rx="5" ry="3" fill="#F6A9A9" opacity=".5"/>' : '') +
+    (yeux[etat] || yeux.normal) +
+    '<path d="M53 48.5 Q60 46 67 48.5 Q64 55 60 56.5 Q56 55 53 48.5 Z" fill="#1F1B18"/>' +
+    '<path d="M60 56.5 V59" stroke="' + PH_C.bouche + '" stroke-width="1.6" stroke-linecap="round"/>' + bouche +
+    (etat === "dodo" ? '<text class="zz" x="86" y="22" font-size="18" font-weight="700" fill="#5FA8E0" font-family="sans-serif">z</text>' +
+      '<text class="zz z2" x="99" y="9" font-size="13" font-weight="700" fill="#5FA8E0" font-family="sans-serif">z</text>' : '') +
+    '</svg>';
+}
+function phoque(etat, cls) {
+  var s = document.createElement("span");
+  s.className = "phoque " + etat + (cls ? " " + cls : "");
+  s.setAttribute("aria-hidden", "true");
+  s.innerHTML = phoqueSVG(etat);
+  return s;
+}
+/* réussite ou erreur : le phoque se pose dans le message (classes feedback good / again ; « neutre » = simple consigne) */
+function phoqueFeedback(n) {
+  if (n.classList.contains("neutre") || n.querySelector(".phoque")) return;
+  var etat = n.classList.contains("good") ? "joie" : n.classList.contains("again") ? "oups" : null;
+  if (!etat) return;
+  n.classList.add("avec-phoque"); n.insertBefore(phoque(etat), n.firstChild);
+}
+/* inactivité : il s'endort dans un coin, et disparaît au premier appui n'importe où */
+var PHOQUE_DODO_MS = 90000, phoqueT = null, phoqueDodo = null;
+function phoqueReveil() {
+  if (phoqueDodo) { phoqueDodo.remove(); phoqueDodo = null; }
+  clearTimeout(phoqueT); phoqueT = setTimeout(phoqueEndormir, PHOQUE_DODO_MS);
+}
+function phoqueEndormir() {
+  var m = document.getElementById("main");
+  var parle = TTS.ok && window.speechSynthesis.speaking;
+  if (!m || m.classList.contains("defi") || document.getElementById("fin") || document.hidden || parle) { phoqueT = setTimeout(phoqueEndormir, PHOQUE_DODO_MS); return; }
+  phoqueDodo = phoque("dodo", "phoque-dodo"); document.body.appendChild(phoqueDodo);
+}
+function phoqueInit() {
+  if (window.MutationObserver) new MutationObserver(function (muts) {
+    muts.forEach(function (m) { Array.prototype.forEach.call(m.addedNodes, function (n) {
+      if (n.nodeType !== 1) return;
+      if (n.classList.contains("feedback")) phoqueFeedback(n);
+      else if (n.querySelectorAll) Array.prototype.forEach.call(n.querySelectorAll(".feedback"), phoqueFeedback);
+    }); });
+  }).observe(document.body, { childList: true, subtree: true });
+  ["pointerdown", "touchstart", "keydown"].forEach(function (e) { document.addEventListener(e, phoqueReveil, { capture: true, passive: true }); });
+  phoqueReveil();
+}
+if (document.body) phoqueInit(); else document.addEventListener("DOMContentLoaded", phoqueInit);
+
 var STEP_META = {
   lecon: { icon: "📖", label: "Ma leçon" }, cartes: { icon: "🔄", label: "Cartes" },
   quiz: { icon: "🎯", label: "Quiz" }, calculs: { icon: "➕", label: "Calculs" }, recitation: { icon: "🎤", label: "Récitation" },
@@ -576,7 +652,7 @@ function stepCartes(main) {
     setProgress(1);
     setNext(nextLabel(), goNext);
   }
-  function toast(m) { zone.parentNode.insertBefore(h("div", { class: "feedback again", role: "status", text: m }), zone); setTimeout(function () {
+  function toast(m) { zone.parentNode.insertBefore(h("div", { class: "feedback again neutre", role: "status", text: m }), zone); setTimeout(function () {
     var t = main.querySelector(".feedback.again"); if (t) t.remove(); }, 1800); }
   show();
 }
@@ -1002,7 +1078,7 @@ function stepCarte(main) {
         if (id) { var x = cibles.filter(function (y) { return y.id === id; })[0]; return rate(plain(x.nom), cible2el[id]); }
         var cible3 = t.getAttribute && t.getAttribute("data-part") ? t : sous, part = cible3 && cible3.getAttribute("data-part");
         if (part && F.parts[part]) return rate(F.parts[part].nom, [cible3], true);
-        fb.innerHTML = ""; fb.appendChild(h("div", { class: "feedback again" }, "Touche une des zones de couleur, ou un point."));
+        fb.innerHTML = ""; fb.appendChild(h("div", { class: "feedback again neutre" }, "Touche une des zones de couleur, ou un point."));
       });
     } else {
       var autres = shuffle(cibles.filter(function (x) { return x.id !== c.id; })).slice(0, 2);
@@ -1216,7 +1292,7 @@ function renderEnd() {
   if (!D._quiz && !D._probs) { var pr = store.get(); store.patch({ fini: true, best: Math.max(pr.best || 0, state.stars) }); }
   var revoir = D._quiz ? leconsARevoir() : [];
   journal.marque({ terminee: true, etoiles: state.stars });
-  main.appendChild(h("div", { class: "card end", id: "fin" }, h("div", { class: "big", text: "🏆" }),
+  main.appendChild(h("div", { class: "card end", id: "fin" }, phoque("fete", "phoque-fin"), h("div", { class: "big", text: "🏆" }),
     h("h2", { text: "Bravo" + nom + " !" }), h("p", { text: "Tu as gagné " + state.stars + " étoile" + (state.stars > 1 ? "s" : "") + " ⭐" }),
     revoir.length ? h("div", { class: "a-revoir", id: "a-revoir" }, h("p", { text: "📖 Pour progresser, relis " + (revoir.length > 1 ? "ces leçons" : "cette leçon") + " :" }),
       revoir.map(function (l) { return h("button", { class: "btn soft", type: "button", "data-revoir": l.meta.id, onclick: function () { openLesson(l); } }, "📖 Revoir ", rich(l.meta.titre)); })) : null,
@@ -2043,7 +2119,7 @@ function renderHome(info) {
 
   /* accueil : raccourcis, puis les thèmes de chaque matière */
   var r = reglagesProfil();
-  app.appendChild(h("header", { class: "top home" }, h("h1", { text: r.prenom ? "Bonjour " + r.prenom + " ! 👋" : "Mes révisions 📚" })));
+  app.appendChild(h("header", { class: "top home" }, h("h1", { text: r.prenom ? "Bonjour " + r.prenom + " ! 👋" : "Mes révisions 📚" }), phoque("coucou", "phoque-accueil")));
   if (!LESSONS.length) app.appendChild(h("div", { class: "card end" }, h("div", { class: "big", text: "🌱" }), h("p", { text: "Pas encore de leçon. Elles arriveront bientôt !" })));
   var raccourcis = [];
   ["revoir", "nouveau"].forEach(function (k) {
