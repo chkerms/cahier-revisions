@@ -360,6 +360,27 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 
 ---
 
+## Lot 12 : jeu « Le phoque sur la banquise » [DEMANDÉ 12/12/2026] · LIVRÉ en 1.18.0 (12/12/2026)
+
+> Livré et testé en Chrome headless au format tablette, en portrait (800 × 1280) et en paysage (1280 × 800) : `tests/test_banquise.py` vert (les 10 niveaux joués dans l'interface avec la solution du solveur, séquenceur, BUG, pas à pas, créateur, aucun défilement, aucune erreur JavaScript), et toutes les suites existantes vertes.
+> Reste à vérifier sur la tablette : fluidité des animations, son au premier toucher (Web Audio), voix des consignes.
+
+**Besoin.** Un jeu de programmation visuelle inspiré des mécaniques de Robot Turtles (sans en reprendre le nom ni l'habillage), activable par le parent. **[ARBITRÉ 12/12/2026]** Module `tortue.js` dans l'appli (ES5, Chrome 106, sans dépendance), réglage `jeux.tortue` par profil, rubrique « Jeux » sur l'accueil, thème du phoque sur la banquise, cartes Avancer, Gauche, Droite, Laser et Fonction F1 (niveaux 9 et 10, créateur), curseur d'insertion sans glisser-déposer, GO, pas à pas, BUG qui garde les cartes, solveur en largeur, créateur ouvert au profil de l'enfant.
+
+**Solution.**
+- `tortue.js` : moteur pur (testable sous Node), solveur en largeur sur (x, y, direction, glace, caisses, poissons), 10 niveaux, interface, sons synthétisés (Web Audio), dessins SVG originaux. Styles injectés par le module. Hauteur d'écran : `100vh`, corrigée par `window.innerHeight` (pas de `dvh`, absent de Chrome 106).
+- Règles : une caisse avance d'une case si la case derrière est libre ; le laser part droit devant, traverse les cases libres **et les poissons**, s'arrête au premier obstacle et ne fait fondre que la glace ; un rebond (rocher, glace, bord, caisse bloquée) ne stoppe pas le programme ; la partie est gagnée dès que le dernier poisson est mangé. F1 ne peut pas appeler F1.
+- Niveaux : 1-2 déplacements et rotations (le 2 oblige à tourner à gauche du phoque, vers la droite de l'écran) ; 3-5 glace et caisses ; 6-8 de 12 à 15 coups ; 9-10 F1 obligatoire (programme le plus court avec F1 : 9 et 11 cartes, limites 10 et 12, sans F1 : 19 et 29 coups). `tests/banquise_solveur.js` revérifie tout.
+- Étoiles : 3 si le programme a au plus le nombre de cartes de la solution la plus courte, 2 jusqu'à 3 cartes de plus, sinon 1. Niveaux débloqués un par un ; le profil test les ouvre tous.
+- Le phoque du plateau est la mascotte vue de dessus (il tourne, l'enfant voit où il regarde) ; la mascotte de face réagit dans les messages comme ailleurs.
+- GO après un échec repart du début ; changer une carte après une exécution remet le plateau au départ (les cartes restent). Programme : 24 cartes au plus, F1 : 8.
+- Créateur : phoque (toucher à nouveau pour le tourner), poisson, rocher, glace, caisse, gomme ; indicateur « faisable en N coups » ou « impossible » (solveur limité à 60 000 positions) ; un niveau impossible n'est pas gardé ; 6 niveaux créés au plus (`tortue:custom:<profil>`), joués avec F1 sans limite.
+- Zone parent, carte « Jeux » : activer ou masquer, niveaux réussis et créés, remise à zéro des niveaux (les niveaux créés restent). Les parties ne vont pas dans le journal ni dans le bilan.
+
+**Pistes [PROPOSÉ].** Carte « Répéter » ; eau infranchissable pour habiller les niveaux 9-10 ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
+
+---
+
 ## Idées non arbitrées [PROPOSÉ]
 
 À ne pas coder sans accord du parent.

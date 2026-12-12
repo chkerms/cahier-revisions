@@ -84,7 +84,7 @@ Si le push est impossible (pas d'accès en écriture dans la session), envoie au
 
 ## 5. Si tu modifies l'application
 
-`index.html`, `app.js` et `sw.js` ne se modifient jamais pour une leçon donnée. Les évolutions demandées et leur cadrage sont dans `BACKLOG.md` : lis-le avant de coder, et mets-le à jour quand un lot est livré. Pour une évolution de l'application :
+`index.html`, `app.js`, `tortue.js` (le jeu) et `sw.js` ne se modifient jamais pour une leçon donnée. Un nouveau niveau du jeu se vérifie avec `node tests/banquise_solveur.js` avant d'être ajouté. Les évolutions demandées et leur cadrage sont dans `BACKLOG.md` : lis-le avant de coder, et mets-le à jour quand un lot est livré. Pour une évolution de l'application :
 1. Incrémente `VERSION` dans `app.js` **et** `V` dans `sw.js` : sinon la tablette garde l'ancienne version en cache.
 2. Lance les tests :
 ```bash
@@ -99,6 +99,7 @@ python3 tests/test_problemes.py http://localhost:8765/ <mot de passe>  # problè
 python3 tests/test_rubrique_problemes.py http://localhost:8765/ <mot de passe>  # rubrique Problèmes : copie avec les 3 exemples + `outils/perso.py tests/fixtures/perso_essai.json`
 python3 tests/test_choix.py http://localhost:8765/ <mot de passe>  # réponses par boutons et multiplications à trou : copie avec tests/fixtures/essai_choix.json publiée (accepte aussi des id de leçons publiées)
 python3 tests/test_espace.py http://localhost:8765/ <mot de passe>  # Questionner l'espace : copie avec seulement tests/fixtures/essai_espace_monde.json, essai_espace_lieux.json et essai_espace_france.json publiées
+python3 tests/test_banquise.py http://localhost:8765/ <mot de passe>  # jeu « Le phoque sur la banquise » (tortue.js) : même copie que test_app.py ; node requis (tests/banquise_solveur.js revérifie les 10 niveaux)
 ```
 `test_app.py` attend exactement les 3 leçons d'exemple : lance `test_quiz.py` et `test_defi.py` sur une autre copie jetable, où la leçon d'essai est aussi publiée, chacun sur un appareil neuf (ils le sont : nouveau contexte de navigateur).
 Dépendances : `pip install --break-system-packages jsonschema cryptography pillow playwright` (et `shapely` pour les fonds de carte).

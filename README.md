@@ -20,6 +20,7 @@ Le contenu des leçons est chiffré (RSA-OAEP + AES-GCM). Le code est public, le
 
 - `index.html`, `app.js`, `sw.js` : l'application (sans dépendance externe)
 - `generateurs.js` : exercices de maths tirés au hasard à chaque séance
+- `tortue.js` : jeu de programmation « Le phoque sur la banquise » (activé depuis la Zone parent)
 - `cartes.js` : fonds de carte (généré par `outils/cartes_build.py`). Sources : [Natural Earth](https://www.naturalearthdata.com) (domaine public) ; IGN Admin Express 2018 via [france-geojson](https://github.com/gregoiredavid/france-geojson) (Licence ouverte Etalab)
 - `outils/` : validation, chiffrement et publication des leçons (Python)
 - `schema/` : format des leçons ; `exemples/` : leçons d'exemple en clair

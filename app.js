@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.17.0";
+var VERSION = "1.18.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -2100,6 +2100,8 @@ function carteLecon(l) {
 }
 
 function renderHome(info) {
+  if (window.BANQUISE) window.BANQUISE.fermer();
+  document.body.classList.remove("jeu");
   defiStop(); TTS.stop(); setNext(null); D = null; CTX = null; journal.fin(); app.innerHTML = ""; window.scrollTo(0, 0);
   var vues = { revoir: ["🌙", "À revoir", aRevoir], nouveau: ["✨", "Nouvelles leçons", estNouvelle] };
   var liste = null, titre = null;
@@ -2162,8 +2164,44 @@ function renderHome(info) {
     })));
     });
   });
+  if (jeuBanquise()) {
+    var bq = window.BANQUISE, prochainNiv = bq.prochain(profils.actifId()), nbNiv = bq.NIVEAUX.length;
+    app.appendChild(h("h2", { class: "matiere", text: "Jeux" }));
+    app.appendChild(h("div", { class: "raccourcis jeux" },
+      h("button", { class: "raccourci jeux", type: "button", id: "btn-banquise", onclick: function () { ouvrirBanquise(); } },
+        phoque("coucou", "ic phoque-jeu"),
+        h("span", { class: "corps" }, h("span", { class: "titre", text: "Le phoque sur la banquise" }),
+          h("span", { class: "sous", text: prochainNiv ? "Niveau " + prochainNiv + " sur " + nbNiv : "Tous les niveaux réussis !" })))));
+  }
   if (info && info.illisibles) app.appendChild(h("p", { class: "parentnote", text: info.illisibles + " leçon(s) illisible(s) : le mot de passe a peut-être changé (zone parent > Verrouiller)." }));
   app.appendChild(piedParent());
+}
+
+/* ------------------------------------------------------------ jeux (activés par le parent, par profil) */
+function reglagesJeux() { var j = reglagesProfil().jeux || {}; return { tortue: !!j.tortue }; }
+function jeuBanquise() { return !!window.BANQUISE && reglagesJeux().tortue; }
+function ouvrirBanquise() {
+  TTS.stop(); setNext(null); D = null; CTX = null; journal.fin(); window.scrollTo(0, 0);
+  var pa = profils.actif();
+  window.BANQUISE.ouvrir({
+    app: app, profil: pa.id, test: !!pa.test, phoque: phoque,
+    dire: TTS.ok ? function (t) { TTS.speak([{ text: t, lang: "fr-FR" }]); } : null,
+    direAuto: TTS.ok ? function (t) { if (TTS.auto) TTS.speak([{ text: t, lang: "fr-FR" }]); } : null,
+    quitter: function () { renderHome(); }
+  });
+}
+function carteJeux() {
+  var on = reglagesJeux().tortue, pa = profils.actif(), bq = window.BANQUISE;
+  var etat = bq ? bq.reussis(pa.id) + " niveau" + (bq.reussis(pa.id) > 1 ? "x" : "") + " réussi" + (bq.reussis(pa.id) > 1 ? "s" : "") + " sur " + bq.NIVEAUX.length +
+    " · " + bq.perso(pa.id).length + " niveau" + (bq.perso(pa.id).length > 1 ? "x" : "") + " créé" + (bq.perso(pa.id).length > 1 ? "s" : "") + "." : "Jeu indisponible sur cet appareil.";
+  return h("div", { class: "card", id: "carte-jeux" }, h("div", { class: "label", text: "Jeux (profil " + pa.libelle + ")" }),
+    h("div", { class: "actions" }, h("button", { class: "btn" + (on ? " primary" : ""), type: "button", id: "btn-jeu-banquise", "aria-pressed": on ? "true" : "false",
+      text: (on ? "✓ " : "") + "🐟 Le phoque sur la banquise", onclick: function () {
+        var o = reglagesJeux(); o.tortue = !on; setReglagesProfil({ jeux: o }); renderParent("Le phoque sur la banquise " + (on ? "masqué." : "affiché sur l'accueil.")); } })),
+    h("p", { class: "parentnote", text: "Désactivé par défaut. Jeu de programmation : l'enfant pose des cartes (avancer, tourner, laser, fonction F1) pour guider le phoque jusqu'aux poissons ; 10 niveaux et un créateur de niveaux. Le profil test ouvre tous les niveaux." }),
+    h("p", { class: "parentnote", id: "jeux-etat", text: etat }),
+    bq ? h("button", { class: "btn soft", type: "button", id: "btn-jeu-raz", text: "♻️ Remettre à zéro les niveaux du jeu (profil " + pa.libelle + ")", onclick: function () {
+      try { localStorage.removeItem(bq.cleProg(pa.id)); } catch (e) {} renderParent("Niveaux du jeu remis à zéro pour le profil " + pa.libelle + " (les niveaux créés sont gardés)."); } }) : null);
 }
 
 /* ------------------------------------------------------------ bilan des révisions (export) */
@@ -2437,6 +2475,7 @@ function renderParent(msg) {
   app.appendChild(carteBilan(out));
   app.appendChild(carteModeQuiz());
   app.appendChild(carteProblemes());
+  app.appendChild(carteJeux());
   var taille = reglages().taille || "moyenne";
   app.appendChild(h("div", { class: "card" }, h("div", { class: "label", text: "Taille du texte" }),
     h("div", { class: "actions" }, ["petite", "moyenne", "grande"].map(function (k) {
@@ -2487,7 +2526,7 @@ window.addEventListener("error", function (ev) {
   if (document.querySelector(".fatal")) return;
   app.insertBefore(h("div", { class: "fatal", text: "Petit problème d'affichage (" + (ev.message || "erreur") + "). Revenez à l'accueil ou rechargez." }), app.firstChild);
 });
-window.__cahier = { version: VERSION, tirer: tirer, assemblerQuiz: assemblerQuiz }; /* exposés pour tests/test_quiz.py */
+window.__cahier = { version: VERSION, tirer: tirer, assemblerQuiz: assemblerQuiz, renderHome: function () { renderHome(); } }; /* exposés pour tests/test_quiz.py */
 appliquerTaille();
 migrerProfils();
 profils.choisir("enfant"); /* chaque lancement repart sur le profil de l'enfant */

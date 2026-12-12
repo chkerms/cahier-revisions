@@ -8,7 +8,7 @@ import emoji
 ROOT = Path(__file__).resolve().parent.parent
 MAX = 1.0  # version Emoji maximale ; 🧮 ou 🧪 (Emoji 11) s'affichaient en carré vide sur la Galaxy Tab
 ko = []
-for f in ["app.js", "index.html", "generateurs.js", "manifest.webmanifest"]:
+for f in ["app.js", "index.html", "generateurs.js", "tortue.js", "manifest.webmanifest"]:
     s = (ROOT / f).read_text(encoding="utf-8")
     for m in emoji.emoji_list(s):
         e = m["emoji"]
