@@ -3,12 +3,15 @@
 Usage : python3 tests/test_banquise.py http://localhost:8765/ MOT_DE_PASSE [dossier_captures]
 Prérequis : node (solveur) ; une copie jetable avec les 3 leçons d'exemple publiées (comme test_app.py).
 Vérifie :
-- les 10 niveaux avec le solveur (tests/banquise_solveur.js) : chemin le plus court = opt annoncé ; niveaux 9 et 10 :
-  programme le plus court avec F1 = opt, limite de cartes >= opt et < chemin sans F1 (F1 obligatoire) ;
+- les 12 niveaux avec le solveur (tests/banquise_solveur.js) : chemin le plus court = opt annoncé ; niveaux 9 et 10 :
+  programme le plus court avec F1 = opt, limite de cartes >= opt et < chemin sans F1 (F1 obligatoire) ; niveaux avec ours :
+  l'ours impose un détour ; niveaux 9 et 10 : plus aucune case libre inaccessible (eau libre) ;
+- règles : le laser passe au-dessus de l'eau, la caisse ne va pas dans l'eau, l'ours voit les 8 cases autour de lui ;
 - réglage parent (désactivé par défaut, par profil), rubrique Jeux sur l'accueil ;
 - séquenceur : curseur d'insertion, suppression d'une carte, limite de cartes, F1 interdite dans F1 ;
 - GO, pas à pas avec surlignage (y compris dans F1), rebond, échec, BUG qui garde les cartes, victoire et étoiles ;
-- les 10 niveaux joués dans l'interface avec la solution du solveur, déblocage progressif, profil test tout ouvert ;
+- badges F1 et ours sur les tuiles ; l'ours qui voit le phoque fait perdre la partie ;
+- les 12 niveaux joués dans l'interface avec la solution du solveur, déblocage progressif, profil test tout ouvert ;
 - créateur : indicateur (phoque, poisson, faisable, impossible), sauvegarde, essai, niveau perso réussi, suppression ;
 - aucun défilement ni débordement, en portrait et en paysage ; aucune erreur JavaScript.
 """
@@ -37,9 +40,10 @@ def shot(p, n):
         p.screenshot(path=str(SHOTS / n))
 
 
-print("== Solveur : les 10 niveaux")
+print("== Solveur : les 12 niveaux")
 SOL = json.loads(subprocess.run(["node", str(ROOT / "tests" / "banquise_solveur.js")], capture_output=True, text=True, check=True).stdout)
-check(len(SOL) == 10, "10 niveaux")
+NB = 12
+check(len(SOL) == NB, f"{NB} niveaux")
 for n in SOL:
     if n["limite"]:
         check(n["f1opt"] == n["opt"] and n["opt"] <= n["limite"] < n["bfs"] and "F" in n["main"],
@@ -47,7 +51,51 @@ for n in SOL:
     else:
         check(n["bfs"] == n["opt"], f"niveau {n['num']} « {n['titre']} » : faisable en {n['bfs']} coups (annoncé {n['opt']})")
     check(n["rejoue"], f"niveau {n['num']} : la solution rejouée gagne")
-check([n["bfs"] for n in SOL[5:8]] and all(10 <= n["bfs"] <= 15 for n in SOL[5:8]), "niveaux 6 à 8 : 10 à 15 coups")
+check(all(10 <= n["bfs"] <= 15 for n in SOL[5:8]), "niveaux 6 à 8 : 10 à 15 coups")
+for n in SOL:
+    if n["ours"]:
+        check(n["sansOurs"] and n["bfs"] > n["sansOurs"], f"niveau {n['num']} : l'ours impose un détour ({n['sansOurs']} coups sans sa zone, {n['bfs']} avec)")
+check([n["num"] for n in SOL if n["ours"]] == [6, 7, 8, 11, 12], "ours aux niveaux 6, 7, 8, 11 et 12")
+
+print("== Règles du moteur (eau, ours)")
+REGLES = r"""
+var M = require(process.argv[1]).MOTEUR, out = {};
+function joue(c, p) { var s = M.lire(c), ev = []; p.split("").forEach(function (a) { var r = M.pas(s, a); s = r.s; ev.push(r.ev); }); return { s: M.ecrire(s), ev: ev, perdu: !!s.perdu }; }
+var vide = ["........", "........", "........", "........", "........", "........", "........"];
+out.laserEau = joue([">EEG...."].concat(vide), "L").s[0];
+out.eauBloque = joue([">E......"].concat(vide), "A").ev[0].t;
+out.caisseEau = joue([">CE....."].concat(vide), "A").ev[0].t;
+out.laserOurs = joue([">.O.G..."].concat(vide), "L").s[0];
+out.diag = joue([">.......", "..O....."].concat(vide.slice(1)), "A").perdu;
+out.loin = joue([">.......", "...O...."].concat(vide.slice(1)), "A").perdu;
+out.tourne = joue(["^.......", ".O......"].concat(vide.slice(1)), "DDGG").perdu;
+out.depart = M.resoudre([">.......", ".O.....P"].concat(vide.slice(1))).erreur || null;
+console.log(JSON.stringify(out));
+"""
+R = json.loads(subprocess.run(["node", "-e", REGLES, str(ROOT / "tortue.js")], capture_output=True, text=True, check=True).stdout)
+check(R["laserEau"] == ">EE.....", f"le laser passe au-dessus de l'eau et fait fondre la glace ({R['laserEau']})")
+check(R["eauBloque"] == "bump" and R["caisseEau"] == "bump", "l'eau bloque le phoque et la caisse")
+check(R["laserOurs"] == ">.O.G...", "l'ours arrête le laser")
+check(R["diag"] is True and R["loin"] is False, "l'ours voit en diagonale, pas à 2 cases")
+check(R["tourne"] is False, "tourner sur place près de l'ours ne fait pas perdre")
+check(R["depart"] == "ours", "phoque posé dans la zone de l'ours : signalé par le solveur")
+
+def inaccessibles(carte):
+    g = [list(r) for r in carte]
+    sx, sy = next((x, y) for y in range(8) for x in range(8) if g[y][x] in "^>v<")
+    vu, pile = {(sx, sy)}, [(sx, sy)]
+    while pile:
+        x, y = pile.pop()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            X, Y = x + dx, y + dy
+            if 0 <= X < 8 and 0 <= Y < 8 and (X, Y) not in vu and g[Y][X] in ".GPC":
+                vu.add((X, Y)); pile.append((X, Y))
+    return [(x, y) for y in range(8) for x in range(8) if g[y][x] == "." and (x, y) not in vu]
+
+NIV = json.loads(subprocess.run(["node", "-e", "console.log(JSON.stringify(require(process.argv[1]).NIVEAUX))", str(ROOT / "tortue.js")], capture_output=True, text=True, check=True).stdout)
+for k in (9, 10):
+    c = NIV[k - 1]["carte"]
+    check("E" in "".join(c) and not inaccessibles(c), f"niveau {k} : eau libre à la place des cases inaccessibles")
 
 ANDROID_UA = "Mozilla/5.0 (Linux; Android 10; SM-T510) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -97,17 +145,20 @@ with sync_playwright() as pw:
     check(p.get_attribute("#btn-jeu-banquise", "aria-pressed") == "false", "réglage désactivé par défaut")
     p.click("#btn-jeu-banquise")
     check(p.get_attribute("#btn-jeu-banquise", "aria-pressed") == "true", "réglage activé (profil Enfant)")
-    check("0 niveau réussi sur 10" in p.inner_text("#jeux-etat"), f"état du jeu dans la Zone parent ({p.inner_text('#jeux-etat')})")
+    check(f"0 niveau réussi sur {NB}" in p.inner_text("#jeux-etat"), f"état du jeu dans la Zone parent ({p.inner_text('#jeux-etat')})")
     accueil()
     rub = [t.strip() for t in p.locator("h2.matiere").all_inner_texts()]
     check(rub and rub[-1] == "Jeux", f"rubrique Jeux en fin d'accueil ({rub})")
-    check("Niveau 1 sur 10" in p.inner_text("#btn-banquise"), "tuile : niveau 1 sur 10")
+    check(f"Niveau 1 sur {NB}" in p.inner_text("#btn-banquise"), f"tuile : niveau 1 sur {NB}")
     shot(p, "b1_accueil.png")
 
     print("== Menu du jeu")
     p.click("#btn-banquise"); p.wait_for_selector("#banquise .bq-niveaux")
     check(p.evaluate("document.body.classList.contains('jeu')"), "plein écran du jeu")
-    check(p.locator(".bq-tuile").count() == 10, "10 niveaux")
+    check(p.locator(".bq-tuile").count() == NB, f"{NB} niveaux")
+    f1 = p.eval_on_selector_all(".bq-tuile:has(.bq-badge)", "els => els.map(e => +e.dataset.niveau)")
+    ou = p.eval_on_selector_all(".bq-tuile:has(.bq-badge-ours)", "els => els.map(e => +e.dataset.niveau)")
+    check(f1 == [9, 10, 11, 12] and ou == [6, 7, 8, 11, 12], f"badges F1 {f1} et ours {ou}")
     check(p.locator(".bq-tuile[data-niveau='2']").is_disabled(), "niveau 2 fermé tant que le 1 n'est pas réussi")
     sans_debordement("menu")
     shot(p, "b2_menu.png")
@@ -159,7 +210,7 @@ with sync_playwright() as pw:
     check(etat()["s"][3] == "..>...P.", f"laser : la glace a fondu ({etat()['s'][3]})")
     p.click("#bq-retour"); p.wait_for_selector(".bq-niveaux")
 
-    print("== Les 10 niveaux, joués avec la solution du solveur")
+    print("== Les 12 niveaux, joués avec la solution du solveur")
     p.evaluate("localStorage.removeItem('tortue:enfant')")
     p.click("#bq-retour"); p.wait_for_selector(".theme-tile"); p.click("#btn-banquise"); p.wait_for_selector(".bq-niveaux")
     for n in SOL:
@@ -168,6 +219,18 @@ with sync_playwright() as pw:
         p.click(tuile); p.wait_for_selector("#bq-dock")
         dock = p.eval_on_selector_all(".bq-dock [data-carte]", "els => els.map(e => e.dataset.carte).join('')")
         check(dock == n["cartes"], f"niveau {n['num']} : cartes {dock}")
+        if n["num"] == 6:
+            check(p.locator(".bq-svg .zones rect").count() == 3, "zone rouge de l'ours dessinée (3 cases sur la banquise)")
+            poser("AAAA"); p.click("#bq-go")
+            check(attendre_fin() == "ours", "le phoque passe près de l'ours : partie perdue")
+            p.wait_for_selector(".bq-msg .feedback.again", timeout=5000)
+            check("L'ours a vu le phoque" in p.inner_text(".bq-msg") and p.locator(".bq-ent.plonge").count() == 1 and p.locator(".bq-ent.gronde").count() == 1,
+                  "l'ours grogne, le phoque plonge, message")
+            shot(p, "b8_ours.png")
+            p.click("#bq-bug"); p.wait_for_timeout(300)
+            check(etat()["fini"] is False and "".join(etat()["prog"]) == "AAAA", "BUG après l'ours : départ, cartes gardées")
+            for _ in range(4):
+                p.click(".bq-rangee.main .bq-carte[data-i='0']")
         poser(n["main"])
         if n["f1"]:
             poser(n["f1"], "f1")
@@ -192,7 +255,7 @@ with sync_playwright() as pw:
         check(res == "gagne", f"niveau {n['num']} « {n['titre']} » réussi avec {len(n['main']) + len(n['f1'])} cartes")
         p.click("#bq-retour"); p.wait_for_selector(".bq-niveaux")
     prog = p.evaluate("JSON.parse(localStorage.getItem('tortue:enfant'))")
-    check(len(prog["ok"]) == 10 and all(v["etoiles"] == 3 for v in prog["ok"].values()), "10 niveaux réussis, 3 étoiles chacun")
+    check(len(prog["ok"]) == NB and all(v["etoiles"] == 3 for v in prog["ok"].values()), f"{NB} niveaux réussis, 3 étoiles chacun")
     sans_debordement("menu complet")
 
     print("== Créateur de niveau")
@@ -224,6 +287,13 @@ with sync_playwright() as pw:
     check(etat()["s"][1][1] == ">", "toucher le phoque le fait tourner (4 fois = retour à l'est)")
     p.click("[data-outil=C]"); case(2, 3); p.click("[data-outil=gomme]"); case(2, 3)
     check(etat()["s"][3][2] == ".", "gomme")
+    p.click("[data-outil=E]"); case(6, 6)
+    check(etat()["s"][6][6] == "E", "eau libre posée")
+    p.click("[data-outil=O]"); case(2, 2)
+    check("trop près de l'ours" in info(), f"ours à côté du phoque : {info()}")
+    p.click("#bq-garder"); p.wait_for_timeout(200)
+    check(not p.evaluate("localStorage.getItem('tortue:custom:enfant')"), "phoque dans la zone de l'ours : niveau pas gardé")
+    p.click("[data-outil=gomme]"); case(2, 2); case(6, 6)
     sans_debordement("créateur (portrait)")
     shot(p, "b6_createur.png")
     p.click("#bq-garder"); p.wait_for_timeout(200)
@@ -259,7 +329,7 @@ with sync_playwright() as pw:
     check(not p.evaluate("document.body.classList.contains('jeu')"), "accueil : plein écran du jeu quitté")
     check("Tous les niveaux réussis" in p.inner_text("#btn-banquise"), "tuile : tous les niveaux réussis")
     parent()
-    check("10 niveaux réussis sur 10" in p.inner_text("#jeux-etat"), f"Zone parent : {p.inner_text('#jeux-etat')}")
+    check(f"{NB} niveaux réussis sur {NB}" in p.inner_text("#jeux-etat"), f"Zone parent : {p.inner_text('#jeux-etat')}")
     p.click("[data-profil=test]"); p.wait_for_selector("#carte-jeux")
     check(p.get_attribute("#btn-jeu-banquise", "aria-pressed") == "false", "réglage propre au profil test (désactivé)")
     p.click("#btn-jeu-banquise"); accueil()

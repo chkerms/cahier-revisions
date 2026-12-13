@@ -5,7 +5,7 @@
 (function () {
 
 /* ------------------------------------------------------------ moteur */
-/* Grille 8 × 8 lue ligne par ligne : "." libre, "R" rocher, "G" bloc de glace, "C" caisse, "P" poisson ;
+/* Grille 8 × 8 lue ligne par ligne : "." libre, "R" rocher, "G" bloc de glace, "C" caisse, "P" poisson, "E" eau libre, "O" ours polaire ;
    le phoque : "^" nord, ">" est, "v" sud, "<" ouest. Directions : 0 nord, 1 est, 2 sud, 3 ouest. */
 var N = 8, DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0], SENS = "^>v<";
 function lire(carte) {
@@ -13,7 +13,7 @@ function lire(carte) {
   for (j = 0; j < N; j++) for (i = 0; i < N; i++) {
     c = (carte[j] || "").charAt(i) || ".";
     if (SENS.indexOf(c) >= 0) { x = i; y = j; d = SENS.indexOf(c); c = "."; }
-    if ("RGCP.".indexOf(c) < 0) c = ".";
+    if ("RGCPEO.".indexOf(c) < 0) c = ".";
     g += c;
   }
   return { g: g, x: x, y: y, d: d };
@@ -25,9 +25,17 @@ function ecrire(s) {
 }
 function case_(g, x, y) { return x < 0 || y < 0 || x >= N || y >= N ? "#" : g.charAt(y * N + x); }
 function poser(g, x, y, c) { var i = y * N + x; return g.slice(0, i) + c + g.slice(i + 1); }
+/* l'ours le plus proche qui voit la case (x, y) : une des 8 cases autour, ou la sienne */
+function ours(g, x, y) {
+  for (var j = -1; j <= 1; j++) for (var i = -1; i <= 1; i++) if (case_(g, x + i, y + j) === "O") return [x + i, y + j];
+  return null;
+}
 function nbPoissons(g) { var n = 0; for (var i = 0; i < g.length; i++) if (g.charAt(i) === "P") n++; return n; }
 /* une instruction : A avancer, G gauche, D droite, L laser. Renvoie le nouvel état et ce qui s'est passé.
-   Le laser traverse les cases libres et les poissons, s'arrête au premier obstacle et ne fait fondre que la glace.
+   Le laser traverse les cases libres, les poissons et l'eau, s'arrête au premier obstacle et ne fait fondre que la glace.
+   L'eau libre est infranchissable (phoque et caisse), comme un rocher.
+   L'ours polaire ne bouge pas et arrête le laser ; si le phoque arrive sur une des 8 cases autour de lui, l'ours le voit,
+   le phoque plonge pour s'enfuir et la partie est perdue (s.perdu). Tourner sur place ne réveille pas l'ours.
    Une caisse avance d'une case si la case derrière elle est libre (pas de glace, de rocher, de caisse ni de poisson). */
 function pas(s, a) {
   var t = { g: s.g, x: s.x, y: s.y, d: s.d }, nx, ny, c, bx, by;
@@ -36,23 +44,26 @@ function pas(s, a) {
   nx = s.x + DX[s.d]; ny = s.y + DY[s.d];
   if (a === "L") {
     c = case_(s.g, nx, ny);
-    while (c === "." || c === "P") { nx += DX[s.d]; ny += DY[s.d]; c = case_(s.g, nx, ny); }
+    while (c === "." || c === "P" || c === "E") { nx += DX[s.d]; ny += DY[s.d]; c = case_(s.g, nx, ny); }
     if (c === "G") { t.g = poser(s.g, nx, ny, "."); return { s: t, ev: { t: "laser", x: nx, y: ny, fond: true } }; }
     return { s: t, ev: { t: "laser", x: nx, y: ny, fond: false, cible: c } };
   }
   c = case_(s.g, nx, ny);
+  var ev;
   if (c === "C") {
     bx = nx + DX[s.d]; by = ny + DY[s.d];
     if (case_(s.g, bx, by) !== ".") return { s: t, ev: { t: "bump", x: nx, y: ny, cible: "C" } };
-    t.g = poser(poser(s.g, nx, ny, "."), bx, by, "C"); t.x = nx; t.y = ny;
-    return { s: t, ev: { t: "pousse", de: [nx, ny], vers: [bx, by] } };
-  }
-  if (c !== "." && c !== "P") return { s: t, ev: { t: "bump", x: nx, y: ny, cible: c } };
+    t.g = poser(poser(s.g, nx, ny, "."), bx, by, "C");
+    ev = { t: "pousse", de: [nx, ny], vers: [bx, by] };
+  } else if (c !== "." && c !== "P") return { s: t, ev: { t: "bump", x: nx, y: ny, cible: c } };
+  else if (c === "P") { t.g = poser(s.g, nx, ny, "."); ev = { t: "mange", x: nx, y: ny }; }
+  else ev = { t: "pas" };
   t.x = nx; t.y = ny;
-  if (c === "P") { t.g = poser(s.g, nx, ny, "."); return { s: t, ev: { t: "mange", x: nx, y: ny } }; }
-  return { s: t, ev: { t: "pas" } };
+  var o = ours(t.g, nx, ny);
+  if (o) { t.perdu = true; ev.ours = o; }
+  return { s: t, ev: ev };
 }
-function gagne(s) { return s.g.indexOf("P") < 0; }
+function gagne(s) { return !s.perdu && s.g.indexOf("P") < 0; }
 function cle(s) { return s.g + s.x + s.y + s.d; }
 /* déroule le programme : la carte F appelle la rangée F1 (pas d'appel dans F1). Chaque instruction garde sa place. */
 function derouler(prog, f1) {
@@ -69,6 +80,7 @@ function resoudre(carte, max) {
   var s0 = Array.isArray(carte) ? lire(carte) : carte;
   if (s0.x < 0) return { erreur: "phoque" };
   if (!nbPoissons(s0.g)) return { erreur: "poisson" };
+  if (ours(s0.g, s0.x, s0.y)) return { erreur: "ours" };
   max = max || 200000;
   var vus = {}, file = [s0], prec = [-1], acts = [""], tete = 0, k, n, s, r, a, ck, ACT = "AGDL";
   vus[cle(s0)] = 0;
@@ -76,7 +88,7 @@ function resoudre(carte, max) {
     s = file[tete];
     for (k = 0; k < 4; k++) {
       a = ACT.charAt(k); r = pas(s, a);
-      if (r.ev.t === "bump" || (r.ev.t === "laser" && !r.ev.fond)) continue;
+      if (r.ev.t === "bump" || (r.ev.t === "laser" && !r.ev.fond) || r.s.perdu) continue;
       ck = cle(r.s);
       if (vus[ck] !== undefined) continue;
       n = file.length; vus[ck] = n; file.push(r.s); prec.push(tete); acts.push(a);
@@ -92,9 +104,9 @@ function resoudre(carte, max) {
   return { impossible: true, etats: file.length };
 }
 var MOTEUR = { N: N, DX: DX, DY: DY, SENS: SENS, lire: lire, ecrire: ecrire, case_: case_, pas: pas, gagne: gagne, derouler: derouler,
-  resoudre: resoudre, nbPoissons: nbPoissons, cle: cle, poser: poser };
+  resoudre: resoudre, nbPoissons: nbPoissons, cle: cle, poser: poser, ours: ours };
 
-/* ------------------------------------------------------------ campagne : 10 niveaux.
+/* ------------------------------------------------------------ campagne : 12 niveaux (ours polaire aux niveaux 6, 7, 8, 11 et 12).
    opt = programme le plus court (solveur, et pour 9-10 recherche avec la fonction F1) : vérifié par tests/test_banquise.py.
    cartes = cartes du dock ; limite = nombre de cartes au plus (programme + F1). */
 var NIVEAUX = [
@@ -108,16 +120,20 @@ var NIVEAUX = [
     carte: ["........", "RRRRRR..", ".>.C....", "RRR.RRRR", "...P....", "........", "........", "........"] },
   { titre: "Caisse et glace", consigne: "Pousse la caisse, puis fais fondre la glace.", cartes: "AGDL", opt: 7,
     carte: ["........", ".>.C....", "RRR.RRRR", "...G....", "...P....", "........", "........", "........"] },
-  { titre: "Le labyrinthe", consigne: "Un labyrinthe ! Prépare tout ton chemin avant GO.", cartes: "AGDL", opt: 15,
-    carte: [".>...R..", "RRRR.R.P", "...R.R.R", ".R.R...R", ".R.RRRRR", ".R......", ".RRRRRR.", "........"] },
-  { titre: "Le couloir", consigne: "Range la caisse et trouve le passage.", cartes: "AGDL", opt: 12,
-    carte: ["........", "RRRRRRRR", "RR>C...R", "RRRRR.RR", "RPG...RR", "RRRRRRRR", "........", "........"] },
-  { titre: "Deux poissons", consigne: "Le phoque a très faim : deux poissons à manger !", cartes: "AGDL", opt: 14,
-    carte: ["RRRRRRRR", "R.RRR.RR", "R.RRRvRR", "R..P..RR", "RR.RRR.R", "R.G...PR", "R.RRRRRR", "RRRRRRRR"] },
+  { titre: "L'ours polaire", consigne: "Un ours ! S'il voit le phoque de près, c'est perdu. Évite la zone rouge.", cartes: "AGDL", opt: 14, ours: true,
+    carte: ["EEEEEEEE", "EEEEEEEE", "RRRRORRR", ">......P", ".RRRRRR.", "........", "EEEEEEEE", "EEEEEEEE"] },
+  { titre: "Le raccourci", consigne: "Un raccourci… mais l'ours le surveille !", cartes: "AGDL", opt: 12, ours: true,
+    carte: ["EEEEEEEE", "RRRRRRRR", "O.>C...R", "R.RRR.RR", "RPG...RR", "RRRRRRRR", "EEEEEEEE", "EEEEEEEE"] },
+  { titre: "Deux poissons", consigne: "Deux poissons à manger, et un ours qui guette.", cartes: "AGDL", opt: 14, ours: true,
+    carte: ["RRRRRRRR", "R.RRR.RR", "R.RRRvRR", "R..P...O", "RR.RRR.R", "R.G...PR", "R.RRRRRR", "RRRRRRRR"] },
   { titre: "La fonction", consigne: "Nouvelle carte : F1 joue toute la rangée F1. 10 cartes au plus !", cartes: "AGDLF", opt: 9, limite: 10,
-    carte: ["........", "...RRRR.", "..RR.PR.", ".RR..RR.", "RR..RR..", "R..RR...", "..RR....", "^RR....."] },
+    carte: ["EEEEEEEE", "EEERRRRE", "EERR.PRE", "ERR..RRE", "RR..RREE", "R..RREEE", "..RREEEE", "^RREEEEE"] },
   { titre: "L'escalier de glace", consigne: "Le grand escalier de glace. 12 cartes au plus !", cartes: "AGDLF", opt: 11, limite: 12,
-    carte: [">GRR....", "R.GRR...", "RR.GRR..", ".RR.GRR.", "..RR.GRR", "...RR.GR", "....RRPR", ".....RRR"] }
+    carte: [">GRREEEE", "R.GRREEE", "RR.GRREE", "ERR.GRRE", "EERR.GRR", "EEERR.GR", "EEEERRPR", "EEEEERRR"] },
+  { titre: "Deux chemins", consigne: "Deux chemins possibles. Lequel évite l'ours ?", cartes: "AGDLF", opt: 14, ours: true,
+    carte: ["........", ".R......", "...RR...", ".>......", ".....O.P", "........", "..R.....", "..R..RR."] },
+  { titre: "Le grand final", consigne: "Le grand final : glace, caisse et ours !", cartes: "AGDLF", opt: 15, ours: true,
+    carte: [".RR..R..", "...C.R..", "........", "P.O.....", "......<.", "..RR....", "..G...R.", "........"] }
 ];
 var MAX_PROG = 24, MAX_F1 = 8, MAX_PERSO = 6, PAS_MS = 450;
 
@@ -133,6 +149,17 @@ var DESSIN = {
   G: '<rect x="-38" y="-38" width="76" height="76" rx="12" fill="#BEE9F7" fill-opacity=".92" stroke="#4FA9D6" stroke-width="3"/>' +
     '<path d="M-24 12 L12 -24 M-12 24 L24 -12" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round" opacity=".85"/>' +
     '<rect x="-30" y="-30" width="60" height="60" rx="8" fill="none" stroke="#FFFFFF" stroke-width="2" opacity=".6"/>',
+  E: '<rect x="-48" y="-48" width="96" height="96" rx="12" fill="#2378B5"/>' +
+    '<path d="M-38 -16 q9.5 -8 19 0 t19 0 t19 0 t19 0 M-38 14 q9.5 -8 19 0 t19 0 t19 0 t19 0" stroke="#7CC4EC" stroke-width="4" fill="none" stroke-linecap="round" opacity=".8"/>',
+  O: '<g class="corps"><ellipse cx="-17" cy="33" rx="10" ry="7" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/><ellipse cx="17" cy="33" rx="10" ry="7" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/>' +
+    '<ellipse cx="0" cy="14" rx="30" ry="22" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/>' +
+    '<circle cx="-16" cy="-29" r="8" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/><circle cx="16" cy="-29" r="8" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/>' +
+    '<circle cx="-16" cy="-29" r="3.5" fill="#E2D6BF"/><circle cx="16" cy="-29" r="3.5" fill="#E2D6BF"/>' +
+    '<circle cx="0" cy="-12" r="22" fill="#FBF7EC" stroke="#B3AB9E" stroke-width="3"/>' +
+    '<ellipse cx="0" cy="-3" rx="11" ry="8" fill="#FFFFFF" stroke="#B3AB9E" stroke-width="2"/><ellipse cx="0" cy="-7" rx="4.5" ry="3.2" fill="#1F1B18"/>' +
+    '<path d="M0 -4 V1 M-4 3 Q0 5 4 3" stroke="#1F1B18" stroke-width="1.8" fill="none" stroke-linecap="round"/>' +
+    '<circle cx="-8" cy="-16" r="3" fill="#1F1B18"/><circle cx="8" cy="-16" r="3" fill="#1F1B18"/>' +
+    '<path d="M-13 -23 L-4 -20 M13 -23 L4 -20" stroke="#6E665C" stroke-width="2.5" stroke-linecap="round"/></g>',
   C: '<rect x="-36" y="-36" width="72" height="72" rx="6" fill="#C98B4B" stroke="#7A4E22" stroke-width="4"/>' +
     '<rect x="-25" y="-25" width="50" height="50" fill="none" stroke="#9A6330" stroke-width="4"/>' +
     '<path d="M-25 25 L25 -25" stroke="#9A6330" stroke-width="7" stroke-linecap="round"/>',
@@ -224,6 +251,8 @@ var SON = {
       laser: function () { S.ton(1500, 260, 0.32, "sawtooth", 0.08); S.ton(1800, 400, 0.32, "square", 0.04); },
       fond: function () { S.bruit(0.55, 3200, 500, 0.18, 0.05); S.ton(900, 220, 0.45, "sine", 0.07, 0.05); },
       boing: function () { S.ton(140, 420, 0.07, "sine", 0.3); S.ton(420, 110, 0.38, "sine", 0.3, 0.07, [16, 40]); },
+      grogne: function () { S.bruit(0.6, 260, 120, 0.35); S.ton(95, 70, 0.6, "sawtooth", 0.12, 0, [9, 12]); },
+      plouf: function () { S.bruit(0.35, 1400, 300, 0.25); S.ton(380, 140, 0.25, "sine", 0.2); },
       pousse: function () { S.bruit(0.2, 500, 180, 0.3); S.ton(110, 70, 0.2, "square", 0.06); },
       mange: function () { S.ton(660, 640, 0.08, "square", 0.1); S.ton(880, 860, 0.12, "square", 0.1, 0.1); },
       ajout: function () { S.ton(880, 1180, 0.06, "triangle", 0.16); },
@@ -307,6 +336,8 @@ function menu() {
     var b = btn("bq-tuile" + (ok ? " ok" : "") + (dispo ? "" : " ferme"), "Niveau " + (i + 1) + (dispo ? "" : ", fermé"), "", function () { if (dispo) jouer(i); }, { "data-niveau": i + 1, disabled: dispo ? null : "disabled" });
     b.appendChild(el("span", { class: "num" })).textContent = String(i + 1);
     b.appendChild(el("span", { class: "nom" })).textContent = n.titre;
+    if (n.cartes.indexOf("F") >= 0) { b.appendChild(el("span", { class: "bq-badge", title: "Avec la fonction F1" }, "F1")); b.setAttribute("aria-label", b.getAttribute("aria-label") + ", avec la fonction F1"); }
+    if (n.ours) { b.appendChild(el("span", { class: "bq-badge-ours", title: "Avec un ours" }, mini("O"))); b.setAttribute("aria-label", b.getAttribute("aria-label") + ", avec un ours"); }
     var et = el("span", { class: "etoiles" }, dispo ? [1, 2, 3].map(function (k) { return icone(ok && ok.etoiles >= k ? "etoile" : "etoileVide", "et"); }).join("") : icone("cadenas", "et cad"));
     b.appendChild(et);
     grille.appendChild(b);
@@ -345,7 +376,7 @@ function plateauSVG() {
   var fond = '<rect x="0" y="0" width="800" height="800" rx="26" fill="#CDEAF8"/>';
   for (var y = 0; y < N; y++) for (var x = 0; x < N; x++)
     fond += '<rect x="' + (x * 100 + 4) + '" y="' + (y * 100 + 4) + '" width="92" height="92" rx="14" fill="' + ((x + y) % 2 ? "#EAF6FD" : "#F7FCFF") + '"/>';
-  s.innerHTML = '<g class="fond">' + fond + '</g><g class="ents"></g><g class="fx"></g>';
+  s.innerHTML = '<g class="fond">' + fond + '</g><g class="zones"></g><g class="ents"></g><g class="fx"></g>';
   return s;
 }
 function ent(svg, type, x, y) {
@@ -361,9 +392,21 @@ function placerPhoque(dx, dy) {
   var p = J.phoque;
   p.g.style.transform = "translate(" + (J.s.x * 100 + 50 + (dx || 0)) + "px," + (J.s.y * 100 + 50 + (dy || 0)) + "px) rotate(" + J.angle + "deg)";
 }
+/* zone rouge : les 8 cases autour de chaque ours (sur la banquise, pas sur l'eau ni les rochers) */
+function dessinerZones() {
+  var z = "", x, y, i, j, c;
+  for (y = 0; y < N; y++) for (x = 0; x < N; x++) if (case_(J.s.g, x, y) === "O")
+    for (j = -1; j <= 1; j++) for (i = -1; i <= 1; i++) {
+      c = case_(J.s.g, x + i, y + j);
+      if ((i || j) && c !== "#" && c !== "E" && c !== "R")
+        z += '<rect x="' + ((x + i) * 100 + 6) + '" y="' + ((y + j) * 100 + 6) + '" width="88" height="88" rx="12" fill="#FF6B5B" fill-opacity=".22" stroke="#E5533F" stroke-width="3" stroke-dasharray="10 7"/>';
+    }
+  J.svg.querySelector(".zones").innerHTML = z;
+}
 function dessinerEtat() {
   var ents = J.svg.querySelector(".ents"), fx = J.svg.querySelector(".fx");
   ents.innerHTML = ""; fx.innerHTML = ""; J.ents = [];
+  dessinerZones();
   for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) { var c = case_(J.s.g, x, y); if (c !== ".") J.ents.push(ent(J.svg, c, x, y)); }
   if (J.s.x >= 0) {
     J.phoque = ent(J.svg, "phoque", J.s.x, J.s.y);
@@ -572,13 +615,30 @@ function unPas() {
   else if (ev.t === "bump") {
     J.phoque.g.classList.add("vite"); placerPhoque(DX[avant.d] * 24, DY[avant.d] * 24);
     setTimeout(function () { if (J && J.phoque) { placerPhoque(); setTimeout(function () { if (J && J.phoque) J.phoque.g.classList.remove("vite"); }, 160); } }, 110);
-    SON.jouer("boing");
+    SON.jouer(ev.cible === "E" ? "plouf" : "boing");
   } else if (ev.t === "laser") {
     rayon(ev.x, ev.y); SON.jouer("laser");
     if (ev.fond) { var gl = entA(ev.x, ev.y); setTimeout(function () { disparaitre(gl, "fond"); SON.jouer("fond"); }, 180); }
   }
+  if (ev.ours) { J.fini = "ours"; arreter(); setTimeout(function () { fuite(ev.ours); }, 330); return; }
   if (gagne(J.s)) { setTimeout(victoire, 380); J.fini = "gagne"; arreter(); return; }
   if (e.k >= e.liste.length) { J.fini = "rate"; arreter(); setTimeout(function () { if (J && J.fini === "rate") fin(); }, 380); }
+}
+/* l'ours a vu le phoque : il grogne, le phoque plonge pour s'enfuir, la partie est perdue */
+function fuite(o) {
+  if (!J || J.fini !== "ours") return;
+  var u = entA(o[0], o[1]); if (u) u.g.classList.add("gronde");
+  SON.jouer("grogne");
+  setTimeout(function () {
+    if (!J || J.fini !== "ours" || !J.phoque) return;
+    J.phoque.g.classList.add("plonge"); SON.jouer("plouf");
+    var cx = J.s.x * 100 + 50, cy = J.s.y * 100 + 50, g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "bq-plouf");
+    g.innerHTML = '<circle cx="' + cx + '" cy="' + cy + '" r="20" fill="none" stroke="#2378B5" stroke-width="6"/><circle cx="' + cx + '" cy="' + cy + '" r="36" fill="none" stroke="#7CC4EC" stroke-width="4"/>';
+    J.svg.querySelector(".fx").appendChild(g);
+    message("again", "L'ours a vu le phoque ! Le phoque a plongé pour s'enfuir. Appuie sur BUG et évite la zone rouge.");
+    etatBoutons();
+  }, 550);
 }
 function fin() {
   J.fini = "rate";
@@ -617,7 +677,7 @@ function victoire() {
 }
 
 /* ------------------------------------------------------------ créateur de niveau */
-var OUTILS = [["phoque", "Phoque"], ["P", "Poisson"], ["R", "Rocher"], ["G", "Glace"], ["C", "Caisse"], ["gomme", "Gomme"]];
+var OUTILS = [["phoque", "Phoque"], ["P", "Poisson"], ["R", "Rocher"], ["G", "Glace"], ["C", "Caisse"], ["E", "Eau"], ["O", "Ours"], ["gomme", "Gomme"]];
 function createur(lv, carte) {
   arreter();
   var r = cadre(lv ? "Modifier : " + lv.nom : "Créer un niveau", "Choisis un objet, puis touche les cases.", { label: "Retour aux niveaux", fn: menu });
@@ -691,6 +751,7 @@ function verifier() {
   var t, cls;
   if (r.erreur === "phoque") { t = "Place le phoque."; cls = "attente"; }
   else if (r.erreur === "poisson") { t = "Ajoute au moins un poisson."; cls = "attente"; }
+  else if (r.erreur === "ours") { t = "Le phoque est trop près de l'ours : éloigne-le."; cls = "impossible"; }
   else if (r.coups) { t = "Niveau faisable en " + r.coups + " coup" + (r.coups > 1 ? "s" : "") + "."; cls = "faisable"; }
   else if (r.impossible) { t = "Niveau impossible : le phoque ne peut pas manger tous les poissons."; cls = "impossible"; }
   else { t = "Trop compliqué pour vérifier. Essaie-le !"; cls = "attente"; }
@@ -699,7 +760,7 @@ function verifier() {
 }
 function enregistrer() {
   var r = J.res || verifier();
-  if (r.erreur || r.impossible) { J.info.className = "bq-info impossible"; J.info.textContent = r.impossible ? "Ce niveau est impossible : change-le avant de le garder." : J.info.textContent; SON.jouer("rate"); return; }
+  if (r.erreur || r.impossible) { J.info.className = "bq-info impossible"; if (r.impossible) J.info.textContent = "Ce niveau est impossible : change-le avant de le garder."; SON.jouer("rate"); return; }
   var l = perso(), carte = ecrire(J.s), lv = J.lv;
   if (lv) l.forEach(function (x) { if (x.id === lv.id) { x.carte = carte; x.ok = false; } });
   else {
@@ -749,6 +810,10 @@ function injecterStyle() {
     ".bq-ent .in{transition:transform .35s ease,opacity .35s ease;transform-origin:0 0}",
     ".bq-ent.mange .in{transform:scale(1.6);opacity:0}",
     ".bq-ent.fond .in{transform:scale(.2);opacity:0}",
+    ".bq-ent.gronde .in{animation:bqgr .5s ease-in-out 2}",
+    "@keyframes bqgr{50%{transform:scale(1.25)}}",
+    ".bq-ent.plonge .in{transition:transform .5s ease-in,opacity .5s ease-in;transform:scale(.15) rotate(200deg);opacity:0}",
+    ".bq-plouf{animation:bqray .7s ease-out forwards}",
     ".bq-fretille{animation:bqfr 1.6s ease-in-out infinite}",
     "@keyframes bqfr{50%{transform:translateY(-4px) rotate(-4deg)}}",
     ".bq-rayon{animation:bqray .45s ease-out forwards}",
@@ -795,14 +860,19 @@ function injecterStyle() {
     ".bq-confettis i{will-change:transform,opacity}",
     ".bq-menu{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}",
     ".bq-h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:.4rem 0 0}",
-    ".bq-niveaux{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}",
-    ".bq.paysage .bq-niveaux{grid-template-columns:repeat(5,1fr)}",
+    ".bq-niveaux{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}",
     ".bq-tuile{background:var(--card);border-radius:18px;box-shadow:0 4px 0 var(--line);min-height:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px}",
-    ".bq-tuile .num{font-size:1.7rem;font-weight:700;color:var(--primary);line-height:1}",
+    ".bq-tuile .num{font-size:1.6rem;font-weight:700;color:var(--primary);line-height:1}",
     ".bq-tuile .nom{font-size:.66rem;font-weight:700;line-height:1.15;text-align:center;min-height:2.3em}",
     ".bq-tuile .etoiles{display:flex;gap:2px}",
     ".bq-tuile .et{width:22px;height:22px}",
     ".bq-tuile .cad{color:var(--muted)}",
+    ".bq-tuile{position:relative}",
+    ".bq-badge{position:absolute;top:6px;right:6px;background:#1E8E50;color:#FFFFFF;font-size:.62rem;font-weight:700;line-height:1;padding:4px 6px;border-radius:8px}",
+    ".bq-tuile.ferme .bq-badge{background:#9DB8A8}",
+    ".bq-badge-ours{position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:#D7ECF8;box-shadow:0 0 0 2px #9CCBE8;display:flex;align-items:center;justify-content:center}",
+    ".bq-badge-ours .ic{width:28px;height:28px}",
+    ".bq-tuile.ferme .bq-badge-ours{opacity:.45}",
     ".bq-tuile.ok{background:#E3F6EA;box-shadow:0 4px 0 #A9DDBE}",
     ".bq-tuile.ferme .num{color:var(--muted)}",
     ".bq-perso{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}",
@@ -817,9 +887,9 @@ function injecterStyle() {
     ".bq-mascotte{display:block;width:150px;margin:auto auto 0;pointer-events:none}",
     ".bq-creer{min-height:64px;border-radius:16px;background:#E6F6EC;color:#1E8E50;box-shadow:0 4px 0 #BFE3CC;display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700}",
     ".bq-creer .ic{width:30px;height:30px}",
-    ".bq-palette{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;flex:0 0 auto}",
-    ".bq-outil{min-height:72px;border-radius:16px;background:var(--card);box-shadow:0 4px 0 var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:700;font-size:.85rem;color:var(--ink)}",
-    ".bq-outil .ic{width:44px;height:44px}",
+    ".bq-palette{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;flex:0 0 auto}",
+    ".bq-outil{min-height:72px;border-radius:16px;background:var(--card);box-shadow:0 4px 0 var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;font-size:.75rem;color:var(--ink)}",
+    ".bq-outil .ic{width:40px;height:40px}",
     ".bq-outil[aria-pressed=true]{background:#EEF3FF;box-shadow:0 0 0 4px var(--primary)}",
     ".bq-info{flex:1;min-height:56px;border-radius:16px;padding:.6rem .8rem;font-weight:700;background:#F3F3F3;color:var(--muted);display:flex;align-items:center}",
     ".bq-info.faisable{background:var(--okbg);color:var(--ok)}",

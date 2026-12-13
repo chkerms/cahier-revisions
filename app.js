@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.18.0";
+var VERSION = "1.19.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -2198,7 +2198,7 @@ function carteJeux() {
     h("div", { class: "actions" }, h("button", { class: "btn" + (on ? " primary" : ""), type: "button", id: "btn-jeu-banquise", "aria-pressed": on ? "true" : "false",
       text: (on ? "✓ " : "") + "🐟 Le phoque sur la banquise", onclick: function () {
         var o = reglagesJeux(); o.tortue = !on; setReglagesProfil({ jeux: o }); renderParent("Le phoque sur la banquise " + (on ? "masqué." : "affiché sur l'accueil.")); } })),
-    h("p", { class: "parentnote", text: "Désactivé par défaut. Jeu de programmation : l'enfant pose des cartes (avancer, tourner, laser, fonction F1) pour guider le phoque jusqu'aux poissons ; 10 niveaux et un créateur de niveaux. Le profil test ouvre tous les niveaux." }),
+    h("p", { class: "parentnote", text: "Désactivé par défaut. Jeu de programmation : l'enfant pose des cartes (avancer, tourner, laser, fonction F1) pour guider le phoque jusqu'aux poissons sans passer près de l'ours ; " + (bq ? bq.NIVEAUX.length : 12) + " niveaux et un créateur de niveaux. Le profil test ouvre tous les niveaux." }),
     h("p", { class: "parentnote", id: "jeux-etat", text: etat }),
     bq ? h("button", { class: "btn soft", type: "button", id: "btn-jeu-raz", text: "♻️ Remettre à zéro les niveaux du jeu (profil " + pa.libelle + ")", onclick: function () {
       try { localStorage.removeItem(bq.cleProg(pa.id)); } catch (e) {} renderParent("Niveaux du jeu remis à zéro pour le profil " + pa.libelle + " (les niveaux créés sont gardés)."); } }) : null);

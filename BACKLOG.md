@@ -377,7 +377,14 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 - Créateur : phoque (toucher à nouveau pour le tourner), poisson, rocher, glace, caisse, gomme ; indicateur « faisable en N coups » ou « impossible » (solveur limité à 60 000 positions) ; un niveau impossible n'est pas gardé ; 6 niveaux créés au plus (`tortue:custom:<profil>`), joués avec F1 sans limite.
 - Zone parent, carte « Jeux » : activer ou masquer, niveaux réussis et créés, remise à zéro des niveaux (les niveaux créés restent). Les parties ne vont pas dans le journal ni dans le bilan.
 
-**Pistes [PROPOSÉ].** Carte « Répéter » ; eau infranchissable pour habiller les niveaux 9-10 ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
+### Lot 12 bis : eau libre, ours polaire, badges [DEMANDÉ 13/12/2026] · LIVRÉ en 1.19.0 (13/12/2026)
+
+- **Eau libre** (`E`) : tuile bleu profond à vagues, infranchissable pour le phoque et les caisses, le laser passe au-dessus. Elle remplace les cases inaccessibles des niveaux 9 et 10 (et habille les nouveaux niveaux 6 et 7). Outil « Eau » dans le créateur. Rebond dans l'eau : son « plouf ».
+- **Ours polaire** (`O`) **[ARBITRÉ 13/12/2026]** : immobile ; s'il voit le phoque sur une des 8 cases autour de lui (diagonales comprises), il grogne, le phoque plonge pour s'enfuir et la partie est perdue (« L'ours a vu le phoque ! »), rien n'est mangé. Tourner sur place ne compte pas. Il arrête le laser, ne se pousse pas. Zone rouge en pointillés dessinée sur la banquise. Le solveur ignore les coups qui entrent dans une zone ; un phoque posé dans une zone est signalé dans le créateur et le niveau n'est pas gardé.
+- **Niveaux** : la campagne passe à 12. Les anciens niveaux 6 et 7 étaient des couloirs à chemin unique (aucun placement d'ours ne forçait de détour sans tout bloquer, vérifié par recherche) : refaits. 6 « L'ours polaire » (14 coups, 7 sans la zone), 7 « Le raccourci » (12, raccourci de 6 surveillé), 8 « Deux poissons » retouché (14, raccourci de 12 surveillé), 11 « Deux chemins » (14, 8 sans la zone), 12 « Le grand final » (15, 8 sans la zone, glace et caisse). F1 disponible aux niveaux 11 et 12, sans limite.
+- **Menu** : badge « F1 » sur les niveaux qui ont la carte fonction, badge ours sur ceux qui ont un ours ; grille de 6 colonnes.
+
+**Pistes [PROPOSÉ].** Carte « Répéter » ; ours qui se déplace (ronde) ; eau libre sur les cases inaccessibles du niveau 3 ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
 
 ---
 
