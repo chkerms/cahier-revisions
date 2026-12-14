@@ -93,9 +93,12 @@ def inaccessibles(carte):
     return [(x, y) for y in range(8) for x in range(8) if g[y][x] == "." and (x, y) not in vu]
 
 NIV = json.loads(subprocess.run(["node", "-e", "console.log(JSON.stringify(require(process.argv[1]).NIVEAUX))", str(ROOT / "tortue.js")], capture_output=True, text=True, check=True).stdout)
-for k in (9, 10):
-    c = NIV[k - 1]["carte"]
-    check("E" in "".join(c) and not inaccessibles(c), f"niveau {k} : eau libre à la place des cases inaccessibles")
+for k, n in enumerate(NIV, 1):
+    check(not inaccessibles(n["carte"]), f"niveau {k} : aucune case libre inaccessible (eau libre à la place)")
+check(all("E" in "".join(NIV[k - 1]["carte"]) for k in (3, 9, 10)), "eau libre aux niveaux 3, 9 et 10")
+RI = json.loads(subprocess.run(["node", "-e", "var M=require(process.argv[1]).MOTEUR;console.log(JSON.stringify(M.inaccessibles(M.lire(process.argv[2].split(',')))))",
+                                str(ROOT / "tortue.js"), ".R......,R.......,.>G.....,........,RRRRRRRR,........,........,........"], capture_output=True, text=True, check=True).stdout)
+check(len(RI) == 25 and [0, 0] in RI and [1, 2] not in RI, f"moteur : cases inaccessibles (coin fermé, rangées sous le mur ; glace franchissable) : {len(RI)}")
 
 ANDROID_UA = "Mozilla/5.0 (Linux; Android 10; SM-T510) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
@@ -287,6 +290,12 @@ with sync_playwright() as pw:
     check(etat()["s"][1][1] == ">", "toucher le phoque le fait tourner (4 fois = retour à l'est)")
     p.click("[data-outil=C]"); case(2, 3); p.click("[data-outil=gomme]"); case(2, 3)
     check(etat()["s"][3][2] == ".", "gomme")
+    p.click("[data-outil=R]"); case(1, 0); case(0, 1)
+    check(p.locator(".bq-svg .bq-inacc").count() == 1 and "Cases hachurées" in info(), "coin fermé par deux rochers : case hachurée, indice affiché")
+    check(etat()["s"][0][0] == ".", "l'indice ne modifie pas le niveau")
+    shot(p, "b9_hachures.png")
+    p.click("[data-outil=gomme]"); case(1, 0); case(0, 1)
+    check(p.locator(".bq-svg .bq-inacc").count() == 0, "passage rouvert : plus de hachures")
     p.click("[data-outil=E]"); case(6, 6)
     check(etat()["s"][6][6] == "E", "eau libre posée")
     p.click("[data-outil=O]"); case(2, 2)

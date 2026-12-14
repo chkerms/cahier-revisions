@@ -384,7 +384,9 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 - **Niveaux** : la campagne passe à 12. Les anciens niveaux 6 et 7 étaient des couloirs à chemin unique (aucun placement d'ours ne forçait de détour sans tout bloquer, vérifié par recherche) : refaits. 6 « L'ours polaire » (14 coups, 7 sans la zone), 7 « Le raccourci » (12, raccourci de 6 surveillé), 8 « Deux poissons » retouché (14, raccourci de 12 surveillé), 11 « Deux chemins » (14, 8 sans la zone), 12 « Le grand final » (15, 8 sans la zone, glace et caisse). F1 disponible aux niveaux 11 et 12, sans limite.
 - **Menu** : badge « F1 » sur les niveaux qui ont la carte fonction, badge ours sur ceux qui ont un ours ; grille de 6 colonnes.
 
-**Pistes [PROPOSÉ].** Carte « Répéter » ; ours qui se déplace (ronde) ; eau libre sur les cases inaccessibles du niveau 3 ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
+- **1.19.1 (14/12/2026)** : niveau 3 habillé d'eau libre ; règle vérifiée par `test_banquise.py` : aucun niveau de la campagne n'a de case libre inaccessible (la glace et les caisses ne ferment pas un passage, les rochers, l'eau et l'ours oui ; les cases de la zone de l'ours restent sur la banquise). **[ARBITRÉ 14/12/2026]** Créateur : indice visuel seulement, les cases libres inaccessibles sont hachurées et l'indicateur l'explique ; rien n'est transformé en eau automatiquement (l'enfant garde la main sur son niveau).
+
+**Pistes [PROPOSÉ].** Carte « Répéter » ; ours qui se déplace (ronde) ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
 
 ---
 

@@ -63,6 +63,23 @@ function pas(s, a) {
   if (o) { t.perdu = true; ev.ours = o; }
   return { s: t, ev: ev };
 }
+/* cases libres que le phoque ne peut jamais atteindre (la glace peut fondre, une caisse peut bouger :
+   elles ne ferment pas le passage ; rochers, eau et ours oui). Renvoie la liste des [x, y]. */
+function inaccessibles(s) {
+  if (s.x < 0) return [];
+  var vu = {}, pile = [[s.x, s.y]], k, p, x, y, out = [];
+  vu[s.x + "," + s.y] = 1;
+  while (pile.length) {
+    p = pile.pop();
+    for (k = 0; k < 4; k++) {
+      x = p[0] + DX[k]; y = p[1] + DY[k];
+      if (vu[x + "," + y] || ".GCP".indexOf(case_(s.g, x, y)) < 0) continue;
+      vu[x + "," + y] = 1; pile.push([x, y]);
+    }
+  }
+  for (y = 0; y < N; y++) for (x = 0; x < N; x++) if (case_(s.g, x, y) === "." && !vu[x + "," + y]) out.push([x, y]);
+  return out;
+}
 function gagne(s) { return !s.perdu && s.g.indexOf("P") < 0; }
 function cle(s) { return s.g + s.x + s.y + s.d; }
 /* déroule le programme : la carte F appelle la rangée F1 (pas d'appel dans F1). Chaque instruction garde sa place. */
@@ -104,7 +121,7 @@ function resoudre(carte, max) {
   return { impossible: true, etats: file.length };
 }
 var MOTEUR = { N: N, DX: DX, DY: DY, SENS: SENS, lire: lire, ecrire: ecrire, case_: case_, pas: pas, gagne: gagne, derouler: derouler,
-  resoudre: resoudre, nbPoissons: nbPoissons, cle: cle, poser: poser, ours: ours };
+  resoudre: resoudre, nbPoissons: nbPoissons, cle: cle, poser: poser, ours: ours, inaccessibles: inaccessibles };
 
 /* ------------------------------------------------------------ campagne : 12 niveaux (ours polaire aux niveaux 6, 7, 8, 11 et 12).
    opt = programme le plus court (solveur, et pour 9-10 recherche avec la fonction F1) : vérifié par tests/test_banquise.py.
@@ -115,7 +132,7 @@ var NIVEAUX = [
   { titre: "Le virage", consigne: "Attention : tourner à gauche, c'est à la gauche du phoque !", cartes: "AGD", opt: 6,
     carte: ["........", ".vRR....", "........", "....P...", "........", "........", "........", "........"] },
   { titre: "La glace", consigne: "Nouvelle carte : le laser fait fondre la glace.", cartes: "AGDL", opt: 6,
-    carte: ["........", "........", "RRRRRRRR", ".>.G..P.", "RRRRRRRR", "........", "........", "........"] },
+    carte: ["EEEEEEEE", "EEEEEEEE", "RRRRRRRR", ".>.G..P.", "RRRRRRRR", "EEEEEEEE", "EEEEEEEE", "EEEEEEEE"] },
   { titre: "La caisse", consigne: "Une caisse ! Le phoque peut la pousser.", cartes: "AGDL", opt: 5,
     carte: ["........", "RRRRRR..", ".>.C....", "RRR.RRRR", "...P....", "........", "........", "........"] },
   { titre: "Caisse et glace", consigne: "Pousse la caisse, puis fais fondre la glace.", cartes: "AGDL", opt: 7,
@@ -376,7 +393,8 @@ function plateauSVG() {
   var fond = '<rect x="0" y="0" width="800" height="800" rx="26" fill="#CDEAF8"/>';
   for (var y = 0; y < N; y++) for (var x = 0; x < N; x++)
     fond += '<rect x="' + (x * 100 + 4) + '" y="' + (y * 100 + 4) + '" width="92" height="92" rx="14" fill="' + ((x + y) % 2 ? "#EAF6FD" : "#F7FCFF") + '"/>';
-  s.innerHTML = '<g class="fond">' + fond + '</g><g class="zones"></g><g class="ents"></g><g class="fx"></g>';
+  s.innerHTML = '<defs><pattern id="bq-hachures" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="18" fill="#8FA6B8" opacity=".45"/></pattern></defs>' +
+    '<g class="fond">' + fond + '</g><g class="zones"></g><g class="ents"></g><g class="fx"></g>';
   return s;
 }
 function ent(svg, type, x, y) {
@@ -401,6 +419,13 @@ function dessinerZones() {
       if ((i || j) && c !== "#" && c !== "E" && c !== "R")
         z += '<rect x="' + ((x + i) * 100 + 6) + '" y="' + ((y + j) * 100 + 6) + '" width="88" height="88" rx="12" fill="#FF6B5B" fill-opacity=".22" stroke="#E5533F" stroke-width="3" stroke-dasharray="10 7"/>';
     }
+  /* créateur : les cases libres inaccessibles sont hachurées (indice seulement, rien n'est modifié) */
+  if (J.ecran === "createur") {
+    J.inacc = inaccessibles(J.s);
+    J.inacc.forEach(function (c) {
+      z += '<rect class="bq-inacc" x="' + (c[0] * 100 + 4) + '" y="' + (c[1] * 100 + 4) + '" width="92" height="92" rx="14" fill="url(#bq-hachures)" stroke="#8FA6B8" stroke-width="2" opacity=".9"/>';
+    });
+  }
   J.svg.querySelector(".zones").innerHTML = z;
 }
 function dessinerEtat() {
@@ -755,6 +780,7 @@ function verifier() {
   else if (r.coups) { t = "Niveau faisable en " + r.coups + " coup" + (r.coups > 1 ? "s" : "") + "."; cls = "faisable"; }
   else if (r.impossible) { t = "Niveau impossible : le phoque ne peut pas manger tous les poissons."; cls = "impossible"; }
   else { t = "Trop compliqué pour vérifier. Essaie-le !"; cls = "attente"; }
+  if (J.inacc && J.inacc.length && J.s.x >= 0) t += " Cases hachurées : le phoque ne peut pas y aller.";
   J.info.className = "bq-info " + cls; J.info.textContent = t;
   return r;
 }
