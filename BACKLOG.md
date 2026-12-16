@@ -403,6 +403,8 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 - Statistiques par profil (`tortue:traces:<profil>`) : réussites et essais par palier, erreurs par cause (après un virage, sur un rebond, dans F1, avec la glace ou la caisse, en comptant les pas, sur le regard final). Zone parent, carte « Jeux » : palier atteint, programmes lus sans erreur, deux causes d'erreur les plus fréquentes ; la remise à zéro efface aussi les traces.
 - Correctif du jeu entier : la hauteur du jeu tient compte du bandeau du profil test (le bas de l'écran débordait de 51 px sur ce profil).
 
+**1.20.1 (16/12/2026) : une partie a une fin.** [DEMANDÉ] Retour du parent après une quinzaine de parties : au palier 6 (le dernier), « ça continue indéfiniment ». Une partie est maintenant une série de 3 programmes (« 2 sur 3 » dans le titre) ; au 3e, Terminer remplace Suivant et ouvre un bilan (chemins justes sur 3, palier ouvert ou ce qu'il manque pour l'ouvrir, « Tu as fini toutes les traces du phoque » au dernier palier) avec Palier suivant, Rejouer et Retour.
+
 **Pistes [PROPOSÉ].** Proposer en priorité les programmes de la cause d'erreur la plus fréquente ; mode « Trouve la carte qui cloche » (un chemin et un programme avec une erreur).
 
 ---

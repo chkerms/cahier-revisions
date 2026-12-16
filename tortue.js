@@ -167,7 +167,7 @@ var PALIERS = [
   { titre: "La fonction F1", aide: "La carte F1 joue toute la rangée F1.", regard: true, f1: true, decor: [1, 3] },
   { titre: "Glace et caisse", aide: "Le laser fait fondre la glace, le phoque pousse la caisse.", n: [7, 10], regard: true, gg: true, objets: true, decor: [0, 2] }
 ];
-var OBJECTIF_TRACES = 3;
+var OBJECTIF_TRACES = 3, SERIE = 3;
 /* tirage reproductible si une graine est donnée (tests) */
 function alea(graine) {
   if (graine == null) return Math.random;
@@ -980,12 +980,14 @@ function resumeTraces(pid) {
   return { ok: ok, essais: essais, palier: pal, erreurs: err.map(function (e) { return { cause: e[0], libelle: CAUSES[e[0]] || e[0], nb: e[1] }; }) };
 }
 function flecheSVG(d) { return '<svg class="ic" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g transform="rotate(' + d * 90 + ' 24 24)"><path d="M24 5 L41 23 H30 V43 H18 V23 H7 Z" fill="currentColor"/></g></svg>'; }
-function traces(i) {
+/* une partie = une série de SERIE programmes, puis un bilan */
+function traces(i, serie) {
   arreter();
+  serie = serie || { n: 1, ok: 0, debloque: false };
   var P = PALIERS[i], t = genererTrace(i), consigne = "Touche les cases où passe le phoque, dans l'ordre. " + P.aide;
   var lireB = CTX.dire ? btn("bq-ibtn", "Lire la consigne", icone("lire"), function () { CTX.dire(consigne); }, { id: "bq-lire" }) : null;
-  var r = cadre("Traces " + (i + 1) + " : " + P.titre, consigne, { label: "Retour aux niveaux", fn: menu }, lireB ? [lireB] : []);
-  J = { ecran: "traces", pal: i, P: P, t: t, s0: lire(t.carte), trace: [], regard: null, verdict: null, court: false, timer: null, liste: derouler(t.prog, t.f1) };
+  var r = cadre("Traces " + (i + 1) + " : " + P.titre + " (" + serie.n + " sur " + SERIE + ")", consigne, { label: "Retour aux niveaux", fn: menu }, lireB ? [lireB] : []);
+  J = { ecran: "traces", pal: i, P: P, t: t, s0: lire(t.carte), trace: [], regard: null, verdict: null, court: false, timer: null, liste: derouler(t.prog, t.f1), serie: serie };
   J.s = J.s0;
   r.classList.add("partie"); r.classList.add("traces");
   var corps = el("div", { class: "bq-corps" });
@@ -1133,8 +1135,9 @@ function conclure() {
     revoir: seg.map(function (e) { return [e.i, e.j]; }) };
   entourer();
   /* statistiques par profil (Zone parent) */
-  var st = statsTraces(), cle = J.pal + 1, p = st.p[cle] || { ok: 0, essais: 0 }, debloque = false;
-  p.essais++; if (ok) { p.ok++; debloque = p.ok === OBJECTIF_TRACES && J.pal + 1 < PALIERS.length; }
+  var st = statsTraces(), cle = J.pal + 1, p = st.p[cle] || { ok: 0, essais: 0 }, debloque = false, se = J.serie;
+  p.essais++; if (ok) { p.ok++; debloque = p.ok === OBJECTIF_TRACES; se.ok++; }
+  if (debloque) se.debloque = true;
   p.date = new Date().toISOString().slice(0, 10);
   st.p[cle] = p; if (cause) st.err[cause] = (st.err[cause] || 0) + 1;
   ecrireJSON(cleTraces(CTX.profil), st);
@@ -1142,10 +1145,10 @@ function conclure() {
   J.ctrl.innerHTML = "";
   var txt;
   if (ok) {
-    txt = "Bravo ! C'est exactement le chemin du phoque." + (debloque ? " Nouveau palier débloqué !" : p.ok < OBJECTIF_TRACES ? " Encore " + (OBJECTIF_TRACES - p.ok) + " pour finir ce palier." : "");
+    txt = "Bravo ! C'est exactement le chemin du phoque." + (debloque ? (J.pal + 1 < PALIERS.length ? " Nouveau palier débloqué !" : " Dernier palier réussi !")
+      : p.ok < OBJECTIF_TRACES ? " Encore " + (OBJECTIF_TRACES - p.ok) + " pour finir ce palier." : "");
     astuce(txt, "good"); SON.jouer("victoire"); confettis();
     if (CTX.dire) CTX.dire("Bravo ! C'est exactement le chemin du phoque !");
-    if (debloque) J.ctrl.appendChild(btn("bq-cbtn vert", "Palier suivant", icone("go") + "<span>Palier suivant</span>", function () { traces(J.pal + 1); }, { id: "bq-palier" }));
   } else {
     if (!cheminOk && k < v.length && k < m.length) txt = "Ton chemin s'écarte du vrai à la trace " + (k + 1) + ".";
     else if (!cheminOk && k === m.length) txt = "Il manque des traces : le phoque va plus loin.";
@@ -1158,7 +1161,27 @@ function conclure() {
       rejouerTrace(entourer);
     }, { id: "bq-revoir" }));
   }
-  J.ctrl.appendChild(btn("bq-cbtn vert", "Programme suivant", icone("plus") + "<span>Suivant</span>", function () { traces(J.pal); }, { id: "bq-suivant" }));
+  if (se.n < SERIE) J.ctrl.appendChild(btn("bq-cbtn vert", "Programme suivant", icone("plus") + "<span>Suivant</span>", function () {
+    traces(J.pal, { n: se.n + 1, ok: se.ok, debloque: se.debloque });
+  }, { id: "bq-suivant" }));
+  else J.ctrl.appendChild(btn("bq-cbtn vert", "Terminer la partie", icone("coche") + "<span>Terminer</span>", bilanSerie, { id: "bq-fin" }));
+}
+/* fin de la série : bilan, puis palier suivant, rejouer ou retour au menu */
+function bilanSerie() {
+  if (!J || J.ecran !== "traces" || J.court) return;
+  var se = J.serie, i = J.pal, dernier = i + 1 >= PALIERS.length, suivantOuvert = !dernier && palierOuvert(i + 1), bts = [];
+  var html = se.ok === SERIE ? "Parfait ! " : se.ok ? "Bien joué ! " : "Courage ! ";
+  html += se.ok + " chemin" + (se.ok > 1 ? "s" : "") + " juste" + (se.ok > 1 ? "s" : "") + " sur " + SERIE + ".";
+  if (se.debloque && dernier) html += '<span class="bq-detail">Tu as fini toutes les traces du phoque ! Bravo !</span>';
+  else if (se.debloque) html += '<span class="bq-detail">Le palier ' + (i + 2) + " est ouvert.</span>";
+  else if (!palierOuvert(i + 1) && !dernier) html += '<span class="bq-detail">Encore ' + (OBJECTIF_TRACES - ((statsTraces().p[i + 1] || {}).ok || 0)) + " chemin(s) juste(s) pour ouvrir le palier " + (i + 2) + ".</span>";
+  J.ctrl.innerHTML = "";
+  if (suivantOuvert) bts.push(btn("btn primary", "Palier suivant", "Palier suivant", function () { traces(i + 1); }, { id: "bq-palier" }));
+  bts.push(btn("btn" + (suivantOuvert ? "" : " primary"), "Rejouer ce palier", "Rejouer", function () { traces(i); }, { id: "bq-rejouer-serie" }));
+  bts.push(btn("btn", "Retour aux niveaux", "Retour", menu, { id: "bq-menu" }));
+  if (se.ok === SERIE || (se.debloque && dernier)) { SON.jouer("victoire"); confettis(); }
+  if (CTX.dire) CTX.dire((se.debloque && dernier) ? "Tu as fini toutes les traces du phoque ! Bravo !" : se.ok + " chemins justes sur " + SERIE + ".");
+  message(se.ok ? "good" : "again", html, bts);
 }
 /* entoure en rouge les cartes à relire */
 function entourer() {
@@ -1317,7 +1340,7 @@ window.BANQUISE = {
   etat: function () {
     if (!J) return null;
     var e = { ecran: J.ecran, s: J.s ? ecrire(J.s) : null, prog: J.prog, f1: J.f1, fini: J.fini, court: J.court, k: J.exe ? J.exe.k : 0, res: J.res || null };
-    if (J.ecran === "traces") { e.pal = J.pal; e.prog = J.t.prog; e.f1 = J.t.f1; e.carte = J.t.carte; e.vrai = J.t.chemin; e.dvrai = J.t.d; e.trace = J.trace; e.regard = J.regard; e.verdict = J.verdict; }
+    if (J.ecran === "traces") { e.pal = J.pal; e.serie = J.serie; e.prog = J.t.prog; e.f1 = J.t.f1; e.carte = J.t.carte; e.vrai = J.t.chemin; e.dvrai = J.t.d; e.trace = J.trace; e.regard = J.regard; e.verdict = J.verdict; }
     return e;
   }
 };
