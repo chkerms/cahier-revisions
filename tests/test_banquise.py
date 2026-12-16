@@ -158,7 +158,7 @@ with sync_playwright() as pw:
     print("== Menu du jeu")
     p.click("#btn-banquise"); p.wait_for_selector("#banquise .bq-niveaux")
     check(p.evaluate("document.body.classList.contains('jeu')"), "plein écran du jeu")
-    check(p.locator(".bq-tuile").count() == NB, f"{NB} niveaux")
+    check(p.locator(".bq-tuile[data-niveau]").count() == NB, f"{NB} niveaux")
     f1 = p.eval_on_selector_all(".bq-tuile:has(.bq-badge)", "els => els.map(e => +e.dataset.niveau)")
     ou = p.eval_on_selector_all(".bq-tuile:has(.bq-badge-ours)", "els => els.map(e => +e.dataset.niveau)")
     check(f1 == [9, 10, 11, 12] and ou == [6, 7, 8, 11, 12], f"badges F1 {f1} et ours {ou}")

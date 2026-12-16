@@ -1,7 +1,7 @@
 /* Cahier de révisions : lecteur de leçons chiffrées. Aucune dépendance externe. */
 "use strict";
 (function () {
-var VERSION = "1.19.1";
+var VERSION = "1.20.0";
 var app = document.getElementById("app");
 var nextBar = document.getElementById("next");
 var D = null, IMG = {}, LESSONS = [], VUE = null, CTX = null, PERSO = null; /* CTX : leçon d'origine de la question affichée (quiz transverse) */
@@ -2194,14 +2194,19 @@ function carteJeux() {
   var on = reglagesJeux().tortue, pa = profils.actif(), bq = window.BANQUISE;
   var etat = bq ? bq.reussis(pa.id) + " niveau" + (bq.reussis(pa.id) > 1 ? "x" : "") + " réussi" + (bq.reussis(pa.id) > 1 ? "s" : "") + " sur " + bq.NIVEAUX.length +
     " · " + bq.perso(pa.id).length + " niveau" + (bq.perso(pa.id).length > 1 ? "x" : "") + " créé" + (bq.perso(pa.id).length > 1 ? "s" : "") + "." : "Jeu indisponible sur cet appareil.";
+  var rt = bq && bq.resumeTraces ? bq.resumeTraces(pa.id) : null;
+  var etatTraces = !rt ? "" : !rt.essais ? "Traces du phoque : pas encore jouées." :
+    "Traces du phoque : palier " + rt.palier + " atteint, " + rt.ok + " programme" + (rt.ok > 1 ? "s" : "") + " lu" + (rt.ok > 1 ? "s" : "") + " sans erreur sur " + rt.essais + "." +
+    (rt.erreurs.length ? " Erreurs surtout " + rt.erreurs.slice(0, 2).map(function (e) { return e.libelle + " (" + e.nb + ")"; }).join(", ") + "." : "");
   return h("div", { class: "card", id: "carte-jeux" }, h("div", { class: "label", text: "Jeux (profil " + pa.libelle + ")" }),
     h("div", { class: "actions" }, h("button", { class: "btn" + (on ? " primary" : ""), type: "button", id: "btn-jeu-banquise", "aria-pressed": on ? "true" : "false",
       text: (on ? "✓ " : "") + "🐟 Le phoque sur la banquise", onclick: function () {
         var o = reglagesJeux(); o.tortue = !on; setReglagesProfil({ jeux: o }); renderParent("Le phoque sur la banquise " + (on ? "masqué." : "affiché sur l'accueil.")); } })),
-    h("p", { class: "parentnote", text: "Désactivé par défaut. Jeu de programmation : l'enfant pose des cartes (avancer, tourner, laser, fonction F1) pour guider le phoque jusqu'aux poissons sans passer près de l'ours ; " + (bq ? bq.NIVEAUX.length : 12) + " niveaux et un créateur de niveaux. Le profil test ouvre tous les niveaux." }),
+    h("p", { class: "parentnote", text: "Désactivé par défaut. Jeu de programmation : l'enfant pose des cartes (avancer, tourner, laser, fonction F1) pour guider le phoque jusqu'aux poissons sans passer près de l'ours ; " + (bq ? bq.NIVEAUX.length : 12) + " niveaux et un créateur de niveaux. « Les traces du phoque » : l'enfant lit un programme tiré au hasard et touche les cases où passe le phoque (6 paliers, 3 réussites pour ouvrir le suivant). Le profil test ouvre tout." }),
     h("p", { class: "parentnote", id: "jeux-etat", text: etat }),
-    bq ? h("button", { class: "btn soft", type: "button", id: "btn-jeu-raz", text: "♻️ Remettre à zéro les niveaux du jeu (profil " + pa.libelle + ")", onclick: function () {
-      try { localStorage.removeItem(bq.cleProg(pa.id)); } catch (e) {} renderParent("Niveaux du jeu remis à zéro pour le profil " + pa.libelle + " (les niveaux créés sont gardés)."); } }) : null);
+    etatTraces ? h("p", { class: "parentnote", id: "jeux-traces", text: etatTraces }) : null,
+    bq ? h("button", { class: "btn soft", type: "button", id: "btn-jeu-raz", text: "♻️ Remettre à zéro les niveaux et les traces du jeu (profil " + pa.libelle + ")", onclick: function () {
+      try { localStorage.removeItem(bq.cleProg(pa.id)); if (bq.cleTraces) localStorage.removeItem(bq.cleTraces(pa.id)); } catch (e) {} renderParent("Niveaux et traces du jeu remis à zéro pour le profil " + pa.libelle + " (les niveaux créés sont gardés)."); } }) : null);
 }
 
 /* ------------------------------------------------------------ bilan des révisions (export) */

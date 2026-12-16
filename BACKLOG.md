@@ -388,6 +388,23 @@ Plus tard, chacune dans son propre lot : stratégie 6 (demi-droite du temps, ré
 
 **Pistes [PROPOSÉ].** Carte « Répéter » ; ours qui se déplace (ronde) ; niveaux créés partagés entre profils ; temps de jeu dans le bilan.
 
+## Lot 13 : « Les traces du phoque » [DEMANDÉ 16/12/2026] · LIVRÉ en 1.20.0 (16/12/2026)
+
+> Livré et testé en Chrome headless au format tablette, en portrait (800 × 1280) et en paysage (1280 × 800) : `tests/test_traces.py` vert (générateur sous Node : 300 programmes par palier ; saisie, vérification, déblocage, profil test, Zone parent), `test_banquise.py` et `test_app.py` verts.
+> Reste à vérifier sur la tablette : précision du toucher sur les cases, fluidité du rejeu. À recueillir : l'avis de l'enfant (le mode est-il amusant ?).
+
+**Besoin.** Le jeu fait coder un trajet, jamais le lire ; le programme du cycle 2 demande de coder **et de décoder** des déplacements. Niveaux où l'enfant dessine les cases parcourues par le phoque à partir d'un programme donné. **[ARBITRÉ 16/12/2026, choix délégués à Claude]** cases touchées dans l'ordre, validation seulement à la fin, regard final à partir du palier 3, programmes générés, 6 paliers.
+
+**Solution.**
+- Dans `tortue.js`, section « Les traces du phoque » du menu du jeu (même réglage parent `jeux.tortue`). 6 paliers : 1 Premiers pas (départ vers le haut, 4 à 6 cartes), 2 Dans tous les sens (départ dans n'importe quelle direction), 3 Le regard du phoque (regard final demandé, demi-tour possible), 4 Les rochers (1 ou 2 rebonds), 5 La fonction F1 (corps de 2 à 4 cartes appelé 2 ou 3 fois), 6 Glace et caisse (une glace fondue et une caisse poussée). Palier suivant ouvert après 3 programmes réussis ; le profil test ouvre tout.
+- Générateur (`TRACES.generer`, pur, graine possible pour les tests) : marche pas à pas, objets posés sur des cases que rien n'a touchées avant, puis programme rejoué par le moteur. Le phoque ne repasse jamais par la même case ; ni gauche-droite, ni trois virages, ni deux lasers de suite ; aux paliers 1 et 2 le dernier coup est un pas (sinon le regard final serait invisible). Rochers de décor sur des cases jamais touchées.
+- Saisie : l'enfant touche les cases dans l'ordre (pattes numérotées) ; une case trop loin, déjà tracée ou un rocher est refusé avec une phrase d'explication ; toucher la dernière trace ou la Gomme l'enlève. Flèches « À la fin, il regarde » à partir du palier 3.
+- Vérifier : le phoque rejoue le programme carte par carte (cartes surlignées). Juste : pattes vertes, confettis. Faux : pattes justes en vert, fausses en rouge, vrai chemin en pointillés verts, vrai regard en vert, et cartes à relire entourées en rouge (celles jouées entre la dernière trace juste et la première fausse). Bouton Revoir (ne compte pas un nouvel essai), puis programme suivant.
+- Statistiques par profil (`tortue:traces:<profil>`) : réussites et essais par palier, erreurs par cause (après un virage, sur un rebond, dans F1, avec la glace ou la caisse, en comptant les pas, sur le regard final). Zone parent, carte « Jeux » : palier atteint, programmes lus sans erreur, deux causes d'erreur les plus fréquentes ; la remise à zéro efface aussi les traces.
+- Correctif du jeu entier : la hauteur du jeu tient compte du bandeau du profil test (le bas de l'écran débordait de 51 px sur ce profil).
+
+**Pistes [PROPOSÉ].** Proposer en priorité les programmes de la cause d'erreur la plus fréquente ; mode « Trouve la carte qui cloche » (un chemin et un programme avec une erreur).
+
 ---
 
 ## Idées non arbitrées [PROPOSÉ]

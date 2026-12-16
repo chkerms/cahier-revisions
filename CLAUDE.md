@@ -100,6 +100,7 @@ python3 tests/test_rubrique_problemes.py http://localhost:8765/ <mot de passe>  
 python3 tests/test_choix.py http://localhost:8765/ <mot de passe>  # réponses par boutons et multiplications à trou : copie avec tests/fixtures/essai_choix.json publiée (accepte aussi des id de leçons publiées)
 python3 tests/test_espace.py http://localhost:8765/ <mot de passe>  # Questionner l'espace : copie avec seulement tests/fixtures/essai_espace_monde.json, essai_espace_lieux.json et essai_espace_france.json publiées
 python3 tests/test_banquise.py http://localhost:8765/ <mot de passe>  # jeu « Le phoque sur la banquise » (tortue.js) : même copie que test_app.py ; node requis (tests/banquise_solveur.js revérifie les 12 niveaux, l'eau et l'ours)
+python3 tests/test_traces.py http://localhost:8765/ <mot de passe>   # « Les traces du phoque » (tortue.js) : même copie que test_app.py ; node requis (générateur vérifié sur 300 programmes par palier)
 ```
 `test_app.py` attend exactement les 3 leçons d'exemple : lance `test_quiz.py` et `test_defi.py` sur une autre copie jetable, où la leçon d'essai est aussi publiée, chacun sur un appareil neuf (ils le sont : nouveau contexte de navigateur).
 Dépendances : `pip install --break-system-packages jsonschema cryptography pillow playwright` (et `shapely` pour les fonds de carte).

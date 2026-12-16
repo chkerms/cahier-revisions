@@ -154,7 +154,139 @@ var NIVEAUX = [
 ];
 var MAX_PROG = 24, MAX_F1 = 8, MAX_PERSO = 6, PAS_MS = 450;
 
-if (typeof window === "undefined") { if (typeof module !== "undefined") module.exports = { MOTEUR: MOTEUR, NIVEAUX: NIVEAUX }; return; }
+/* ------------------------------------------------------------ Les traces du phoque (lot 13) : lire un programme.
+   Un programme est tiré au hasard sur une banquise ; l'enfant touche, dans l'ordre, les cases où passe le phoque
+   (et, à partir du palier 3, la direction où il regarde à la fin). Le phoque ne repasse jamais par la même case.
+   Le générateur pose les objets (rochers, glace, caisse) sur des cases que rien ne touche avant eux, puis le programme
+   est rejoué par le moteur : le chemin annoncé est toujours celui du moteur. */
+var PALIERS = [
+  { titre: "Premiers pas", aide: "Au départ, il regarde vers le haut.", n: [4, 6], nord: true, finA: true, decor: [0, 0] },
+  { titre: "Dans tous les sens", aide: "Attention : la gauche du phoque n'est pas toujours ta gauche !", n: [5, 7], finA: true, decor: [0, 2] },
+  { titre: "Le regard du phoque", aide: "À la fin, montre aussi où il regarde.", n: [6, 8], regard: true, gg: true, decor: [0, 2] },
+  { titre: "Les rochers", aide: "Contre un rocher ou le bord, il ne bouge pas.", n: [6, 9], regard: true, gg: true, rebonds: [1, 2], decor: [2, 4] },
+  { titre: "La fonction F1", aide: "La carte F1 joue toute la rangée F1.", regard: true, f1: true, decor: [1, 3] },
+  { titre: "Glace et caisse", aide: "Le laser fait fondre la glace, le phoque pousse la caisse.", n: [7, 10], regard: true, gg: true, objets: true, decor: [0, 2] }
+];
+var OBJECTIF_TRACES = 3;
+/* tirage reproductible si une graine est donnée (tests) */
+function alea(graine) {
+  if (graine == null) return Math.random;
+  var a = graine >>> 0;
+  return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function entre(R, mn, mx) { return mn + Math.floor(R() * (mx - mn + 1)); }
+function bouge(ev) { return ev.t === "pas" || ev.t === "pousse" || ev.t === "mange"; }
+/* rejoue un programme : chemin du phoque (sans la case de départ), direction finale, étapes (m = nombre de pas faits après l'étape) */
+function suivre(depart, prog, f1) {
+  var s = Array.isArray(depart) ? lire(depart) : depart, vus = {}, chemin = [], etapes = [], ok = true;
+  vus[s.x + "," + s.y] = 1;
+  derouler(prog, f1).forEach(function (x) {
+    var r = pas(s, x.a); s = r.s;
+    if (bouge(r.ev)) { if (vus[s.x + "," + s.y]) ok = false; vus[s.x + "," + s.y] = 1; chemin.push([s.x, s.y]); }
+    if (s.perdu) ok = false;
+    etapes.push({ a: x.a, i: x.i, j: x.j, t: r.ev.t, fond: !!r.ev.fond, m: chemin.length });
+  });
+  return { chemin: chemin, d: s.d, etapes: etapes, ok: ok };
+}
+function grilleVide() { var g = ""; for (var i = 0; i < N * N; i++) g += "."; return g; }
+/* rochers de décor : sur des cases que le programme ne touche jamais */
+function decorer(g, touche, nb, R) {
+  for (var k = 0, essai = 0; k < nb && essai < 200; essai++) {
+    var x = Math.floor(R() * N), y = Math.floor(R() * N);
+    if (g.charAt(y * N + x) !== "." || touche[x + "," + y]) continue;
+    g = poser(g, x, y, "R"); k++;
+  }
+  return g;
+}
+/* marche pas à pas (paliers 1 à 4 et 6) */
+function genMarche(P, R) {
+  var x0 = Math.floor(R() * N), y0 = P.nord ? entre(R, 4, 7) : Math.floor(R() * N), d0 = P.nord ? 0 : Math.floor(R() * 4);
+  var s = { g: grilleVide(), x: x0, y: y0, d: d0 }, init = s.g, vus = {}, touche = {}, prog = [], n = entre(R, P.n[0], P.n[1]);
+  var nbR = P.rebonds ? entre(R, P.rebonds[0], P.rebonds[1]) : 0, rb = 0, fonte = 0, pousse = 0, dernierRebond = false, pasFaits = 0, dernierBouge = false;
+  function k(x, y) { return x + "," + y; }
+  function libre(x, y) { return case_(s.g, x, y) === "." && !touche[k(x, y)]; }
+  function mettre(x, y, c) { s.g = poser(s.g, x, y, c); init = poser(init, x, y, c); touche[k(x, y)] = 1; }
+  vus[k(x0, y0)] = touche[k(x0, y0)] = 1;
+  while (prog.length < n) {
+    var ax = s.x + DX[s.d], ay = s.y + DY[s.d], c = case_(s.g, ax, ay), der = prog[prog.length - 1], av = prog[prog.length - 2], opts = [];
+    function ajoute(w, f) { for (var q = 0; q < w; q++) opts.push(f); }
+    if (c === "." && !vus[k(ax, ay)]) ajoute(5, function () { return "A"; });
+    if (c === "C" && !vus[k(ax, ay)] && case_(s.g, ax + DX[s.d], ay + DY[s.d]) === ".") ajoute(5, function () { touche[k(ax + DX[s.d], ay + DY[s.d])] = 1; return "A"; });
+    ["G", "D"].forEach(function (t) {
+      var oppose = t === "G" ? "D" : "G";
+      if (der === oppose || (der === t && (!P.gg || av === t))) return;
+      ajoute(2, function () { return t; });
+    });
+    if (rb < nbR && !dernierRebond && pasFaits > 0) {
+      if (c === "#") ajoute(3, function () { return "A"; });
+      else if (libre(ax, ay)) ajoute(3, function () { mettre(ax, ay, "R"); return "A"; });
+    }
+    if (P.objets) {
+      var cand = [], q2, cx, cy;
+      for (q2 = 1; q2 <= 3; q2++) {
+        cx = s.x + DX[s.d] * q2; cy = s.y + DY[s.d] * q2;
+        if (case_(s.g, cx, cy) !== ".") break;
+        if (libre(cx, cy)) cand.push(q2);
+      }
+      if (cand.length && der !== "L") ajoute(fonte ? 1 : 4, function () {
+        var q = cand[Math.floor(R() * cand.length)];
+        for (var z = 1; z <= q; z++) touche[k(s.x + DX[s.d] * z, s.y + DY[s.d] * z)] = 1;
+        mettre(s.x + DX[s.d] * q, s.y + DY[s.d] * q, "G"); return "L";
+      });
+      var bx = ax + DX[s.d], by = ay + DY[s.d];
+      if (libre(ax, ay) && libre(bx, by)) ajoute(pousse ? 1 : 4, function () { mettre(ax, ay, "C"); touche[k(bx, by)] = 1; return "A"; });
+    }
+    if (!opts.length) return null;
+    var a = opts[Math.floor(R() * opts.length)]();
+    var r = pas(s, a);
+    s = r.s; prog.push(a);
+    dernierRebond = r.ev.t === "bump"; dernierBouge = bouge(r.ev);
+    if (r.ev.t === "bump") rb++;
+    if (r.ev.t === "laser") { if (!r.ev.fond) return null; fonte++; }
+    if (r.ev.t === "pousse") pousse++;
+    if (dernierBouge) { if (vus[k(s.x, s.y)]) return null; vus[k(s.x, s.y)] = touche[k(s.x, s.y)] = 1; pasFaits++; }
+  }
+  if (pasFaits < 3 || (P.finA && !dernierBouge) || rb < nbR || (P.objets && (!fonte || !pousse))) return null;
+  init = decorer(init, touche, entre(R, P.decor[0], P.decor[1]), R);
+  return { carte: ecrire({ g: init, x: x0, y: y0, d: d0 }), prog: prog, f1: [] };
+}
+/* palier F1 : un corps de 2 à 4 cartes appelé 2 ou 3 fois, avec 0 à 2 cartes en plus */
+function genF1(P, R) {
+  var f1 = [], prog = [], i, nb = entre(R, 2, 4);
+  for (i = 0; i < nb; i++) f1.push("AAGD".charAt(Math.floor(R() * 4)));
+  if (f1.indexOf("A") < 0 || (f1.indexOf("G") < 0 && f1.indexOf("D") < 0)) return null;
+  for (i = entre(R, 2, 3); i > 0; i--) prog.push("F");
+  for (i = entre(R, 0, 2); i > 0; i--) prog.splice(Math.floor(R() * (prog.length + 1)), 0, "AGD".charAt(Math.floor(R() * 3)));
+  var l = derouler(prog, f1);
+  if (l.length > 14) return null;
+  for (i = 1; i < l.length; i++) {
+    var a = l[i - 1].a, b = l[i].a;
+    if ((a === "G" && b === "D") || (a === "D" && b === "G") || (i > 1 && a !== "A" && a === b && b === l[i - 2].a)) return null;
+  }
+  var s0 = { g: grilleVide(), x: Math.floor(R() * N), y: Math.floor(R() * N), d: Math.floor(R() * 4) }, r = suivre(s0, prog, f1), touche = {};
+  if (!r.ok || r.chemin.length < 4 || r.etapes.some(function (e) { return e.t === "bump"; })) return null;
+  touche[s0.x + "," + s0.y] = 1; r.chemin.forEach(function (c) { touche[c[0] + "," + c[1]] = 1; });
+  s0.g = decorer(s0.g, touche, entre(R, P.decor[0], P.decor[1]), R);
+  return { carte: ecrire(s0), prog: prog, f1: f1 };
+}
+/* un programme du palier p (0 à 5), vérifié par le moteur */
+function genererTrace(p, graine) {
+  var P = PALIERS[p], R = alea(graine);
+  for (var essai = 0; essai < 20000; essai++) {
+    var t = P.f1 ? genF1(P, R) : genMarche(P, R);
+    if (!t) continue;
+    var r = suivre(t.carte, t.prog, t.f1);
+    if (!r.ok || r.chemin.length < 3) continue;
+    if (!P.rebonds && r.etapes.some(function (e) { return e.t === "bump"; })) continue;
+    if (r.etapes.some(function (e) { return e.t === "laser" && !e.fond; })) continue;
+    t.chemin = r.chemin; t.d = r.d; t.etapes = r.etapes;
+    return t;
+  }
+  return null;
+}
+var TRACES = { PALIERS: PALIERS, OBJECTIF: OBJECTIF_TRACES, generer: genererTrace, suivre: suivre };
+
+if (typeof window === "undefined") { if (typeof module !== "undefined") module.exports = { MOTEUR: MOTEUR, NIVEAUX: NIVEAUX, TRACES: TRACES }; return; }
 
 /* ------------------------------------------------------------ dessins (SVG originaux, centrés sur 0,0 dans une case de 100) */
 var NS = "http://www.w3.org/2000/svg";
@@ -301,7 +433,11 @@ function etoiles(nb, opt) { return nb <= opt ? 3 : nb <= opt + 3 ? 2 : 1; }
 var J = null, racine = null;
 function el(tag, attrs, html) { var e = document.createElement(tag); if (attrs) for (var k in attrs) { if (attrs[k] == null || attrs[k] === false) continue; if (k === "class") e.className = attrs[k]; else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]); } if (html != null) e.innerHTML = html; return e; }
 function btn(cls, label, html, fn, attrs) { var a = attrs || {}; a.class = cls; a.type = "button"; a["aria-label"] = label; a.onclick = fn; return el("button", a, html); }
-function hauteur() { document.documentElement.style.setProperty("--hjeu", window.innerHeight + "px"); }
+/* hauteur du jeu : l'écran moins ce qui est au-dessus (bandeau du profil test) */
+function hauteur() {
+  var haut = racine && racine.isConnected ? Math.max(0, racine.getBoundingClientRect().top + (window.pageYOffset || 0)) : 0;
+  document.documentElement.style.setProperty("--hjeu", (window.innerHeight - haut) + "px");
+}
 function surResize() { hauteur(); if (J && J.mise) J.mise(); }
 
 function ouvrir(ctx) {
@@ -337,6 +473,7 @@ function cadre(titre, sous, retour, extra) {
   haut.appendChild(sonBtn);
   racine.appendChild(haut);
   CTX.app.appendChild(racine);
+  hauteur();
   return racine;
 }
 
@@ -360,6 +497,20 @@ function menu() {
     grille.appendChild(b);
   });
   corps.appendChild(grille);
+  corps.appendChild(el("h2", { class: "bq-h2" }, "Les traces du phoque"));
+  var gt = el("div", { class: "bq-niveaux bq-paliers" }), st = statsTraces();
+  PALIERS.forEach(function (P, i) {
+    var nb = (st.p[i + 1] || {}).ok || 0, fait = nb >= OBJECTIF_TRACES, dispo = palierOuvert(i);
+    var b = btn("bq-tuile trace" + (fait ? " ok" : "") + (dispo ? "" : " ferme"), "Traces, palier " + (i + 1) + " : " + P.titre + (dispo ? "" : ", fermé"), "",
+      function () { if (dispo) traces(i); }, { "data-palier": i + 1, disabled: dispo ? null : "disabled" });
+    b.appendChild(el("span", { class: "num" })).textContent = String(i + 1);
+    b.appendChild(el("span", { class: "nom" })).textContent = P.titre;
+    var pts = "";
+    for (var q = 0; q < OBJECTIF_TRACES; q++) pts += '<i class="' + (q < nb ? "on" : "") + '"></i>';
+    b.appendChild(el("span", { class: "bq-pts" }, dispo ? pts : icone("cadenas", "et cad")));
+    gt.appendChild(b);
+  });
+  corps.appendChild(gt);
   corps.appendChild(el("h2", { class: "bq-h2" }, "Mes niveaux"));
   var liste = el("div", { class: "bq-perso" }), ps = perso();
   ps.forEach(function (lv, k) {
@@ -394,7 +545,7 @@ function plateauSVG() {
   for (var y = 0; y < N; y++) for (var x = 0; x < N; x++)
     fond += '<rect x="' + (x * 100 + 4) + '" y="' + (y * 100 + 4) + '" width="92" height="92" rx="14" fill="' + ((x + y) % 2 ? "#EAF6FD" : "#F7FCFF") + '"/>';
   s.innerHTML = '<defs><pattern id="bq-hachures" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="18" fill="#8FA6B8" opacity=".45"/></pattern></defs>' +
-    '<g class="fond">' + fond + '</g><g class="zones"></g><g class="ents"></g><g class="fx"></g>';
+    '<g class="fond">' + fond + '</g><g class="zones"></g><g class="traces"></g><g class="ents"></g><g class="numeros"></g><g class="fx"></g>';
   return s;
 }
 function ent(svg, type, x, y) {
@@ -633,6 +784,13 @@ function unPas() {
   surligner();
   var avant = J.s, r = pas(J.s, x.a), ev = r.ev;
   J.s = r.s;
+  animer(avant, ev);
+  if (ev.ours) { J.fini = "ours"; arreter(); setTimeout(function () { fuite(ev.ours); }, 330); return; }
+  if (gagne(J.s)) { setTimeout(victoire, 380); J.fini = "gagne"; arreter(); return; }
+  if (e.k >= e.liste.length) { J.fini = "rate"; arreter(); setTimeout(function () { if (J && J.fini === "rate") fin(); }, 380); }
+}
+/* dessine et fait entendre une instruction déjà jouée par le moteur (J.s est le nouvel état) */
+function animer(avant, ev) {
   if (ev.t === "tourne") { J.angle += ev.sens * 90; placerPhoque(); SON.jouer("tourne"); }
   else if (ev.t === "pas") { placerPhoque(); SON.jouer("pas"); }
   else if (ev.t === "mange") { placerPhoque(); disparaitre(entA(ev.x, ev.y), "mange"); SON.jouer("mange"); }
@@ -645,9 +803,6 @@ function unPas() {
     rayon(ev.x, ev.y); SON.jouer("laser");
     if (ev.fond) { var gl = entA(ev.x, ev.y); setTimeout(function () { disparaitre(gl, "fond"); SON.jouer("fond"); }, 180); }
   }
-  if (ev.ours) { J.fini = "ours"; arreter(); setTimeout(function () { fuite(ev.ours); }, 330); return; }
-  if (gagne(J.s)) { setTimeout(victoire, 380); J.fini = "gagne"; arreter(); return; }
-  if (e.k >= e.liste.length) { J.fini = "rate"; arreter(); setTimeout(function () { if (J && J.fini === "rate") fin(); }, 380); }
 }
 /* l'ours a vu le phoque : il grogne, le phoque plonge pour s'enfuir, la partie est perdue */
 function fuite(o) {
@@ -808,6 +963,212 @@ function essayer() {
     { label: "Retour au créateur", fn: function () { createur(lv, carte); } });
 }
 
+/* ------------------------------------------------------------ Les traces du phoque (lot 13) */
+var REGARDS = ["vers le haut", "vers la droite", "vers le bas", "vers la gauche"];
+var CAUSES = { virage: "après un virage", rebond: "sur un rebond", f1: "dans la fonction F1", objet: "avec la glace ou la caisse", avancer: "en comptant les pas", regard: "sur le regard final" };
+function cleTraces(pid) { return "tortue:traces:" + pid; }
+function statsTraces(pid) { var t = lireJSON(cleTraces(pid || CTX.profil), {}); if (!t.p) t.p = {}; if (!t.err) t.err = {}; return t; }
+function palierOuvert(i) { return i === 0 || CTX.test || ((statsTraces().p[i] || {}).ok || 0) >= OBJECTIF_TRACES; }
+/* résumé pour la Zone parent */
+function resumeTraces(pid) {
+  var t = statsTraces(pid), ok = 0, essais = 0, pal = 0, k, err = [];
+  for (k in t.p) { ok += t.p[k].ok || 0; essais += t.p[k].essais || 0; }
+  /* palier atteint : le plus haut palier ouvert */
+  for (pal = 1; pal < PALIERS.length && ((t.p[pal] || {}).ok || 0) >= OBJECTIF_TRACES; pal++);
+  for (k in t.err) if (t.err[k]) err.push([k, t.err[k]]);
+  err.sort(function (a, b) { return b[1] - a[1]; });
+  return { ok: ok, essais: essais, palier: pal, erreurs: err.map(function (e) { return { cause: e[0], libelle: CAUSES[e[0]] || e[0], nb: e[1] }; }) };
+}
+function flecheSVG(d) { return '<svg class="ic" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><g transform="rotate(' + d * 90 + ' 24 24)"><path d="M24 5 L41 23 H30 V43 H18 V23 H7 Z" fill="currentColor"/></g></svg>'; }
+function traces(i) {
+  arreter();
+  var P = PALIERS[i], t = genererTrace(i), consigne = "Touche les cases où passe le phoque, dans l'ordre. " + P.aide;
+  var lireB = CTX.dire ? btn("bq-ibtn", "Lire la consigne", icone("lire"), function () { CTX.dire(consigne); }, { id: "bq-lire" }) : null;
+  var r = cadre("Traces " + (i + 1) + " : " + P.titre, consigne, { label: "Retour aux niveaux", fn: menu }, lireB ? [lireB] : []);
+  J = { ecran: "traces", pal: i, P: P, t: t, s0: lire(t.carte), trace: [], regard: null, verdict: null, court: false, timer: null, liste: derouler(t.prog, t.f1) };
+  J.s = J.s0;
+  r.classList.add("partie"); r.classList.add("traces");
+  var corps = el("div", { class: "bq-corps" });
+  var pl = el("div", { class: "bq-plateau", id: "bq-plateau" });
+  J.svg = plateauSVG(); pl.appendChild(J.svg);
+  J.svg.addEventListener("click", toucherTrace);
+  J.msg = el("div", { class: "bq-msg", id: "bq-msg" }); pl.appendChild(J.msg);
+  corps.appendChild(pl);
+  var pan = el("div", { class: "bq-panneau" });
+  J.progs = el("div", { class: "bq-progs" });
+  pan.appendChild(J.progs);
+  J.astuce = el("div", { class: "bq-astuce", id: "bq-astuce", role: "status" });
+  pan.appendChild(J.astuce);
+  if (P.regard) {
+    var lr = el("div", { class: "bq-regard-l", id: "bq-regards" });
+    lr.appendChild(el("span", { class: "lbl" }, "À la fin, il regarde :"));
+    [0, 1, 2, 3].forEach(function (d) {
+      lr.appendChild(btn("bq-rbtn", "Le phoque regarde " + REGARDS[d], flecheSVG(d), function () {
+        if (J.court || J.verdict) return;
+        J.regard = J.regard === d ? null : d; SON.jouer("tourne"); majTrace();
+      }, { "data-regard": d, "aria-pressed": "false" }));
+    });
+    pan.appendChild(lr);
+  }
+  J.ctrl = el("div", { class: "bq-ctrl" });
+  pan.appendChild(J.ctrl);
+  corps.appendChild(pan);
+  r.appendChild(corps);
+  J.plateau = pl; J.panneau = pan;
+  J.mise = miseEnPage;
+  dessinerEtat(); lignesProg(); boutonsSaisie(); majTrace();
+  miseEnPage();
+  if (CTX.direAuto) CTX.direAuto(consigne);
+}
+/* le programme à lire (cartes non modifiables) */
+function lignesProg() {
+  J.progs.innerHTML = "";
+  function ligne(row, liste) {
+    var r = el("div", { class: "bq-rangee lecture " + row, "data-row": row, role: "group", "aria-label": row === "f1" ? "F1" : "Le programme" });
+    r.appendChild(el("span", { class: "bq-etiq", "aria-hidden": "true" }, row === "f1" ? "F1" : icone("go")));
+    liste.forEach(function (a, k) {
+      var c = CARTES[a];
+      r.appendChild(el("div", { class: "bq-carte", "data-i": k, "data-a": a, role: "img", "aria-label": c.nom, style: "background:" + c.coul }, icone(a)));
+    });
+    return r;
+  }
+  J.progs.appendChild(ligne("main", J.t.prog));
+  if (J.t.f1.length) J.progs.appendChild(ligne("f1", J.t.f1));
+  ajusterCartes();
+}
+function boutonsSaisie() {
+  J.ctrl.innerHTML = "";
+  J.ctrl.appendChild(btn("bq-cbtn", "Enlever la dernière trace", icone("gomme") + "<span>Gomme</span>", function () {
+    if (J.court || J.verdict || !J.trace.length) return;
+    J.trace.pop(); SON.jouer("retire"); astuce(""); majTrace();
+  }, { id: "bq-annuler" }));
+  J.ctrl.appendChild(btn("bq-cbtn", "Vérifier", icone("coche") + "<span>Vérifier</span>", verifierTrace, { id: "bq-verifier" }));
+}
+function astuce(t, cls) { J.astuce.className = "bq-astuce" + (cls ? " " + cls : ""); J.astuce.textContent = t; }
+function toucherTrace(ev) {
+  if (J.court || J.verdict) return;
+  var b = J.svg.getBoundingClientRect(), x = Math.floor((ev.clientX - b.left) / b.width * N), y = Math.floor((ev.clientY - b.top) / b.height * N);
+  if (x < 0 || y < 0 || x >= N || y >= N) return;
+  var der = J.trace.length ? J.trace[J.trace.length - 1] : [J.s0.x, J.s0.y], c = case_(J.s0.g, x, y);
+  if (J.trace.length && x === der[0] && y === der[1]) { J.trace.pop(); SON.jouer("retire"); astuce(""); majTrace(); return; }
+  var deja = (x === J.s0.x && y === J.s0.y) || J.trace.some(function (q) { return q[0] === x && q[1] === y; });
+  var refus = deja ? "Le phoque ne repasse jamais par la même case."
+    : Math.abs(x - der[0]) + Math.abs(y - der[1]) !== 1 ? "Le phoque avance d'une case à la fois : touche une case à côté de la dernière trace."
+    : c === "R" || c === "E" ? "Le phoque ne peut pas aller sur un rocher."
+    : J.trace.length >= 16 ? "Ça fait beaucoup de traces : vérifie ton chemin." : "";
+  if (refus) { astuce(refus, "again"); SON.jouer("boing"); return; }
+  J.trace.push([x, y]); SON.jouer("pas"); astuce(""); majTrace();
+}
+function centre(c) { return [c[0] * 100 + 50, c[1] * 100 + 50]; }
+function dirEntre(a, b) { for (var d = 0; d < 4; d++) if (b[0] - a[0] === DX[d] && b[1] - a[1] === DY[d]) return d; return 0; }
+/* traces de pattes numérotées, flèche du regard final ; après la vérification : juste en vert, faux en rouge, vrai chemin en pointillés verts */
+function majTrace() {
+  var tr = "", nu = "", prec = [J.s0.x, J.s0.y], v = J.verdict;
+  J.trace.forEach(function (c, k) {
+    var p = centre(c), cls = v && v.k != null ? (k < v.k ? " juste" : " faux") : "";
+    tr += '<g class="bq-pas' + cls + '" data-n="' + (k + 1) + '" transform="translate(' + p[0] + "," + p[1] + ") rotate(" + dirEntre(prec, c) * 90 + ')">' +
+      '<ellipse cx="-12" cy="12" rx="9" ry="14" fill="#7FB2D6"/><ellipse cx="12" cy="-10" rx="9" ry="14" fill="#7FB2D6"/></g>';
+    nu += '<g class="bq-num' + cls + '" transform="translate(' + (c[0] * 100 + 22) + "," + (c[1] * 100 + 24) + ')"><circle r="17" fill="#2F6FED"/>' +
+      '<text y="7" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF" font-family="Andika,Verdana,sans-serif">' + (k + 1) + "</text></g>";
+    prec = c;
+  });
+  if (v && v.k != null) {
+    var pts = [centre([J.s0.x, J.s0.y])].concat(J.t.chemin.map(centre)).map(function (p) { return p.join(","); }).join(" ");
+    tr += '<polyline class="bq-vrai" points="' + pts + '" fill="none" stroke="#1E8E50" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 22" opacity=".9"/>';
+  }
+  function fleche(c, d, coul, cls) {
+    var p = centre(c);
+    return '<g class="' + cls + '" transform="translate(' + p[0] + "," + p[1] + ") rotate(" + d * 90 + ')"><path d="M0 -48 L16 -28 H-16 Z" fill="' + coul + '" stroke="#FFFFFF" stroke-width="3"/></g>';
+  }
+  var fin = J.trace.length ? J.trace[J.trace.length - 1] : null;
+  if (J.P.regard && J.regard != null && fin) nu += fleche(fin, J.regard, v ? (v.regardOk ? "#1E8E50" : "#D63B3B") : "#2F6FED", "bq-regard");
+  if (v && J.P.regard && !v.regardOk) nu += fleche(J.t.chemin[J.t.chemin.length - 1], J.t.d, "#1E8E50", "bq-regard vrai");
+  J.svg.querySelector(".traces").innerHTML = tr;
+  J.svg.querySelector(".numeros").innerHTML = nu;
+  Array.prototype.forEach.call(document.querySelectorAll("#bq-regards .bq-rbtn"), function (b) {
+    b.setAttribute("aria-pressed", +b.getAttribute("data-regard") === J.regard ? "true" : "false"); b.disabled = J.court || !!J.verdict;
+  });
+  var vb = document.getElementById("bq-verifier"), gb = document.getElementById("bq-annuler");
+  if (vb) vb.disabled = J.court || !!J.verdict || !J.trace.length || (J.P.regard && J.regard == null);
+  if (gb) gb.disabled = J.court || !!J.verdict || !J.trace.length;
+}
+function verifierTrace() {
+  if (J.court || J.verdict || !J.trace.length) return;
+  if (J.P.regard && J.regard == null) { astuce("Montre d'abord où regarde le phoque à la fin.", "again"); return; }
+  J.verdict = { attente: true };
+  astuce("Regarde le phoque…");
+  rejouerTrace(conclure);
+}
+/* le phoque joue le programme, carte par carte */
+function rejouerTrace(fin) {
+  arreter();
+  Array.prototype.forEach.call(J.progs.querySelectorAll(".a-revoir"), function (c) { c.classList.remove("a-revoir"); });
+  J.s = J.s0; dessinerEtat();
+  J.court = true; majTrace();
+  J.exe = { liste: J.liste, k: 0 };
+  (function boucle() {
+    if (!J || !J.court || J.ecran !== "traces") return;
+    var e = J.exe, x = e.liste[e.k];
+    if (!x) { J.court = false; J.exe = null; surligner(); J.timer = setTimeout(fin, 250); return; }
+    e.k++; surligner();
+    var avant = J.s, r = pas(J.s, x.a);
+    J.s = r.s; animer(avant, r.ev);
+    J.timer = setTimeout(boucle, PAS_MS);
+  })();
+}
+function conclure() {
+  if (!J || J.ecran !== "traces") return;
+  var v = J.t.chemin, m = J.trace, k = 0, et = J.t.etapes, seg = [], avant, cause;
+  while (k < v.length && k < m.length && v[k][0] === m[k][0] && v[k][1] === m[k][1]) k++;
+  var cheminOk = k === v.length && k === m.length, regardOk = !J.P.regard || J.regard === J.t.d, ok = cheminOk && regardOk;
+  /* les cartes à relire : celles jouées entre la dernière case juste et la première fausse (ou après le dernier pas, pour le regard) */
+  if (!ok) {
+    var depuis = cheminOk ? v.length : k;
+    et.forEach(function (e, n) { avant = n ? et[n - 1].m : 0; if (avant === depuis) seg.push(e); });
+    if (!seg.length) seg = et.filter(function (e) { return e.a === "G" || e.a === "D"; }).slice(-1);
+    cause = !cheminOk ? (seg.some(function (e) { return e.j >= 0; }) ? "f1" : seg.some(function (e) { return e.t === "bump"; }) ? "rebond"
+      : seg.some(function (e) { return e.a === "L" || e.t === "pousse"; }) ? "objet" : seg.some(function (e) { return e.a === "G" || e.a === "D"; }) ? "virage" : "avancer") : "regard";
+  }
+  J.verdict = { k: cheminOk ? m.length : k, ok: ok, cheminOk: cheminOk, regardOk: regardOk, cause: cause || null,
+    revoir: seg.map(function (e) { return [e.i, e.j]; }) };
+  entourer();
+  /* statistiques par profil (Zone parent) */
+  var st = statsTraces(), cle = J.pal + 1, p = st.p[cle] || { ok: 0, essais: 0 }, debloque = false;
+  p.essais++; if (ok) { p.ok++; debloque = p.ok === OBJECTIF_TRACES && J.pal + 1 < PALIERS.length; }
+  p.date = new Date().toISOString().slice(0, 10);
+  st.p[cle] = p; if (cause) st.err[cause] = (st.err[cause] || 0) + 1;
+  ecrireJSON(cleTraces(CTX.profil), st);
+  majTrace();
+  J.ctrl.innerHTML = "";
+  var txt;
+  if (ok) {
+    txt = "Bravo ! C'est exactement le chemin du phoque." + (debloque ? " Nouveau palier débloqué !" : p.ok < OBJECTIF_TRACES ? " Encore " + (OBJECTIF_TRACES - p.ok) + " pour finir ce palier." : "");
+    astuce(txt, "good"); SON.jouer("victoire"); confettis();
+    if (CTX.dire) CTX.dire("Bravo ! C'est exactement le chemin du phoque !");
+    if (debloque) J.ctrl.appendChild(btn("bq-cbtn vert", "Palier suivant", icone("go") + "<span>Palier suivant</span>", function () { traces(J.pal + 1); }, { id: "bq-palier" }));
+  } else {
+    if (!cheminOk && k < v.length && k < m.length) txt = "Ton chemin s'écarte du vrai à la trace " + (k + 1) + ".";
+    else if (!cheminOk && k === m.length) txt = "Il manque des traces : le phoque va plus loin.";
+    else if (!cheminOk) txt = "Le phoque s'arrête à la trace " + v.length + " : il y en a en trop.";
+    else txt = "Le chemin est juste ! Mais à la fin, le phoque regarde " + REGARDS[J.t.d] + ".";
+    txt += (cheminOk ? "" : " Le vrai chemin est en vert.") + " Relis les cartes entourées en rouge.";
+    astuce(txt, "again"); SON.jouer("rate");
+    J.ctrl.appendChild(btn("bq-cbtn", "Revoir le phoque", icone("pas") + "<span>Revoir</span>", function () {
+      if (J.court) return;
+      rejouerTrace(entourer);
+    }, { id: "bq-revoir" }));
+  }
+  J.ctrl.appendChild(btn("bq-cbtn vert", "Programme suivant", icone("plus") + "<span>Suivant</span>", function () { traces(J.pal); }, { id: "bq-suivant" }));
+}
+/* entoure en rouge les cartes à relire */
+function entourer() {
+  if (!J || J.ecran !== "traces" || !J.verdict || !J.verdict.revoir) return;
+  J.verdict.revoir.forEach(function (q) {
+    var c = J.progs.querySelector('.bq-rangee.main .bq-carte[data-i="' + q[0] + '"]'); if (c) c.classList.add("a-revoir");
+    if (q[1] >= 0) { var f = J.progs.querySelector('.bq-rangee.f1 .bq-carte[data-i="' + q[1] + '"]'); if (f) f.classList.add("a-revoir"); }
+  });
+}
+
 /* ------------------------------------------------------------ styles (injectés une fois) */
 function injecterStyle() {
   if (document.getElementById("bq-style")) return;
@@ -921,6 +1282,28 @@ function injecterStyle() {
     ".bq-info.faisable{background:var(--okbg);color:var(--ok)}",
     ".bq-info.impossible{background:var(--softbg);color:var(--soft)}",
     ".createur .bq-svg{cursor:pointer}",
+    ".bq-paliers .bq-tuile{min-height:96px}",
+    ".bq-pts{display:flex;gap:5px;margin-top:3px;min-height:22px;align-items:center}",
+    ".bq-pts i{width:14px;height:14px;border-radius:50%;background:#E9DFCB;display:block}",
+    ".bq-pts i.on{background:#F4B400}",
+    ".bq-pts .et{width:22px;height:22px}",
+    ".bq-rangee.lecture{column-gap:8px;padding-left:4px}",
+    ".bq-carte.a-revoir{outline:5px solid #D63B3B;outline-offset:2px}",
+    ".bq-astuce{flex:0 0 auto;min-height:1.35em;font-size:.95rem;font-weight:700;color:var(--muted);line-height:1.3}",
+    ".bq-astuce.good{color:var(--ok)}",
+    ".bq-astuce.again{color:#C0392B}",
+    ".bq-regard-l{display:flex;gap:8px;align-items:center;flex:0 0 auto}",
+    ".bq-regard-l .lbl{font-weight:700;font-size:.85rem;color:var(--muted);flex:0 0 5.6em;line-height:1.2}",
+    ".bq-rbtn{flex:1 1 0;min-width:0;min-height:64px;border-radius:16px;background:var(--card);box-shadow:0 4px 0 var(--line);color:var(--ink);display:flex;align-items:center;justify-content:center}",
+    ".bq-rbtn .ic{width:36px;height:36px}",
+    ".bq-rbtn[aria-pressed=true]{background:#2F6FED;color:#FFFFFF;box-shadow:0 4px 0 #1D4FB8}",
+    "#bq-verifier,.bq-cbtn.vert{background:#1E8E50;color:#FFFFFF;box-shadow:0 4px 0 #146B3B}",
+    ".bq-pas ellipse{transition:fill .3s}",
+    ".bq-pas.juste ellipse{fill:#46C084}",
+    ".bq-pas.faux ellipse{fill:#F28B7D}",
+    ".bq-num.juste circle{fill:#1E8E50}",
+    ".bq-num.faux circle{fill:#D63B3B}",
+    ".traces .bq-svg{cursor:pointer}",
     "@media (prefers-reduced-motion:reduce){.bq-ent,.bq-ent .in{transition:none}}"
   ].join("\n");
   var st = document.createElement("style"); st.id = "bq-style"; st.textContent = css;
@@ -930,6 +1313,12 @@ function injecterStyle() {
 window.BANQUISE = {
   MOTEUR: MOTEUR, NIVEAUX: NIVEAUX, ouvrir: ouvrir, fermer: function () { if (J) fermer(); },
   reussis: reussis, prochain: prochain, perso: perso, cleProg: cleProg, clePerso: clePerso,
-  etat: function () { return J ? { ecran: J.ecran, s: J.s ? ecrire(J.s) : null, prog: J.prog, f1: J.f1, fini: J.fini, court: J.court, k: J.exe ? J.exe.k : 0, res: J.res || null } : null; }
+  TRACES: TRACES, cleTraces: cleTraces, resumeTraces: function (pid) { return resumeTraces(pid); },
+  etat: function () {
+    if (!J) return null;
+    var e = { ecran: J.ecran, s: J.s ? ecrire(J.s) : null, prog: J.prog, f1: J.f1, fini: J.fini, court: J.court, k: J.exe ? J.exe.k : 0, res: J.res || null };
+    if (J.ecran === "traces") { e.pal = J.pal; e.prog = J.t.prog; e.f1 = J.t.f1; e.carte = J.t.carte; e.vrai = J.t.chemin; e.dvrai = J.t.d; e.trace = J.trace; e.regard = J.regard; e.verdict = J.verdict; }
+    return e;
+  }
 };
 })();
